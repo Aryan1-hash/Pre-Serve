@@ -2,7 +2,7 @@ import { ArrowRight, Footprints, Loader2, Mic, MicOff, Send, ShoppingBag } from 
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { blockById, canteenById, canteensOf, CATEGORY_LABEL, dishPhoto, walkMin } from '../lib/seed'
-import { now, useApp } from '../lib/store'
+import { collectByOf, etaOf, isActive, now, useApp } from '../lib/store'
 import { fmtTime, openState } from '../lib/time'
 import { inr } from '../lib/ui'
 import { PetuIcon } from './PetuIcon'
@@ -11,7 +11,7 @@ import { Sheet } from './ui'
 type Lines = { itemId: string; qty: number }[]
 type Cart = { canteenId: string; items: Lines; total: number }
 interface Result {
-  status: 'ok' | 'over_budget' | 'not_found' | 'need_info'
+  status: 'ok' | 'over_budget' | 'not_found' | 'need_info' | 'answer'
   reply: string
   budget: number | null
   pick: Cart | null
@@ -25,7 +25,7 @@ interface Msg {
   error?: boolean
 }
 
-const STARTERS = ['2 samosa and a chai under ₹60', 'Kuch spicy, 80 ke andar', 'Quick veg lunch near me']
+const STARTERS = ['2 samosa and a chai under ₹60', 'Kuch spicy, 80 ke andar', 'Mera order ready hua?']
 
 // Minimal typing for the browser speech API (Chrome/Edge/Android).
 type Recognition = {
@@ -52,6 +52,9 @@ export function GeminiAssistant() {
   const cart = useApp((s) => s.cart)
   const cartCanteenId = useApp((s) => s.cartCanteenId)
   const setCart = useApp((s) => s.setCart)
+  const orders = useApp((s) => s.orders)
+  const ops = useApp((s) => s.ops)
+  const settings = useApp((s) => s.settings)
   const [open, setOpen] = useState(false)
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [text, setText] = useState('')
@@ -97,11 +100,39 @@ export function GeminiAssistant() {
     const items = menu
       .filter((m) => ids.has(m.canteenId))
       .map((m) => ({ itemId: m.id, canteenId: m.canteenId, name: m.name, price: m.price, veg: m.veg, prepMin: m.prepMin, stock: m.stock, category: CATEGORY_LABEL[m.category] }))
+    // The student's own recent orders, so Petu can answer "is it ready?", "which shelf?", "kab milega?".
+    const myOrders = orders
+      .filter((o) => o.userId === user.id)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, 5)
+      .map((o) => {
+        const c = canteenById(o.canteenId)
+        return {
+          token: o.token,
+          canteen: c?.name ?? o.canteenId,
+          pickupPoint: c?.pickupPoint ?? '',
+          status: o.status,
+          active: isActive(o),
+          items: o.lines.map((l) => `${l.qty}× ${l.name}`).join(', '),
+          total: o.total,
+          serving: o.serving ?? 'packed',
+          orderedAt: fmtTime(o.createdAt),
+          pickupSlot: fmtTime(o.slotStart),
+          expectedReady: o.status === 'placed' || o.status === 'preparing' ? fmtTime(etaOf(o, ops)) : null,
+          minutesUntilReady: o.status === 'placed' || o.status === 'preparing' ? Math.max(0, Math.round((etaOf(o, ops) - t) / 60000)) : null,
+          shelf: o.shelf ?? null,
+          readyAt: o.readyAt ? fmtTime(o.readyAt) : null,
+          collectBy: isActive(o) ? fmtTime(collectByOf(o, ops, settings)) : null,
+          collectedAt: o.collectedAt ? fmtTime(o.collectedAt) : null,
+          refund: o.refund ?? null,
+          flashDeal: !!o.dealId,
+        }
+      })
     try {
       const r = await fetch('/api/assist', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ message, history, time: fmtTime(t), here: here ? (blockById(user.campusId, here)?.name ?? null) : null, canteens, items }),
+        body: JSON.stringify({ message, history, time: fmtTime(t), here: here ? (blockById(user.campusId, here)?.name ?? null) : null, canteens, items, orders: myOrders }),
       })
       const data = await r.json()
       if (!r.ok) throw new Error(data.error ?? 'Petu is having trouble reaching Gemini. Try again in a moment.')

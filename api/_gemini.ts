@@ -113,10 +113,12 @@ export interface AssistBody {
   here: string | null
   canteens: AssistCanteen[]
   items: AssistItem[]
+  /** The student's own recent orders (newest first). */
+  orders?: Record<string, unknown>[]
 }
 type Lines = { itemId: string; qty: number }[]
 export interface AssistResult {
-  status: 'ok' | 'over_budget' | 'not_found' | 'need_info'
+  status: 'ok' | 'over_budget' | 'not_found' | 'need_info' | 'answer'
   reply: string
   budget: number | null
   pick: { canteenId: string; items: Lines; total: number } | null
@@ -152,11 +154,17 @@ export async function assistOrder(body: AssistBody, apiKey: string | undefined):
   const canteens = (body.canteens ?? []).slice(0, 20)
   const items = (body.items ?? []).slice(0, 200)
   const history = (body.history ?? []).slice(-6)
+  const orders = (body.orders ?? []).slice(0, 5)
 
   const prompt = `You are Petu, PreServe's cheerful, always-hungry food buddy at an Indian university. If you refer to yourself, you are Petu. Students talk to you in English, Hindi or Hinglish, typed or spoken.
 Time now: ${body.time}. Student is currently in: ${body.here ?? 'unknown block'}.
 
-Your job: turn the request into ONE cart from ONE canteen that the student can pay for immediately.
+You do two jobs:
+A) Ordering: turn a food request into ONE cart from ONE canteen that the student can pay for immediately.
+B) Order help: answer questions about the student's own orders ("is my order placed?", "ready hua?", "which shelf?", "kab tak milega?", "kitna refund mila?", "what did I order?").
+
+The student's own recent orders, newest first (status: placed = paid and confirmed, waiting for the kitchen; preparing = being cooked; ready = waiting on the shelf; collected = picked up; forfeited = not collected in time; cancelled = cancelled with a 50% refund):
+${orders.length ? JSON.stringify(orders) : '[] (no orders yet)'}
 
 Data (JSON). Canteens (open=false means closed now, walkMin = walking minutes from the student):
 ${JSON.stringify(canteens)}
@@ -173,7 +181,9 @@ Rules:
 - status "not_found": the dish is not on any open menu or is sold out everywhere. Say that plainly (mention "sold out" or "closed" if that is the reason). pick = null. alternatives = up to 2 similar options within budget.
 - status "need_info": the request is too vague to choose (e.g. "kuch bhi"). Ask ONE short question in reply. pick = null.
 - chips: 2-3 short follow-up replies the student might tap, e.g. "Raise to ₹100", "Veg only", "Add a chai", "Nearest canteen". Use the student's language style.
-- Keep reply under 30 words. Match the student's language (Hinglish in, Hinglish out).`
+- status "answer": for order-help questions (job B) or general questions about PreServe. Never say food is being cooked unless status is "preparing"; "placed" means paid and confirmed, the kitchen hasn't started yet. Answer ONLY from the orders data above: token, status in plain words, expected ready time / minutes left, shelf and pickup point when ready, collect-by time, refund. If there are no orders, say they haven't ordered anything yet and offer to help order. Never invent an order, time or shelf. pick = null, alternatives = [].
+- If the question is unrelated to food or orders, reply briefly that you only help with canteen orders (status "answer").
+- Keep reply under 40 words. Match the student's language (Hinglish in, Hinglish out).`
 
   const contents = [
     ...history.map((h) => ({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.text }] })),
@@ -182,7 +192,7 @@ Rules:
   const schema = {
     type: 'OBJECT',
     properties: {
-      status: { type: 'STRING', enum: ['ok', 'over_budget', 'not_found', 'need_info'] },
+      status: { type: 'STRING', enum: ['ok', 'over_budget', 'not_found', 'need_info', 'answer'] },
       reply: { type: 'STRING' },
       budget: { type: 'NUMBER', nullable: true },
       pick: { type: 'OBJECT', nullable: true, properties: { canteenId: { type: 'STRING' }, items: linesSchema }, required: ['canteenId', 'items'] },
@@ -226,7 +236,8 @@ Rules:
     })
     .filter((a): a is NonNullable<typeof a> => !!a && (!budget || a.total <= budget))
     .slice(0, 2)
-  let status = (['ok', 'over_budget', 'not_found', 'need_info'].includes(raw.status ?? '') ? raw.status : 'need_info') as AssistResult['status']
+  let status = (['ok', 'over_budget', 'not_found', 'need_info', 'answer'].includes(raw.status ?? '') ? raw.status : 'need_info') as AssistResult['status']
+  if (status === 'answer') return { status: 200, json: { status, reply: String(raw.reply ?? '').slice(0, 400), budget: null, pick: null, alternatives: [], chips: (raw.chips ?? []).map(String).slice(0, 3) } }
   if (status === 'ok' && !pick) status = alternatives.length ? 'not_found' : 'need_info'
   let reply = String(raw.reply ?? '').slice(0, 300)
   // The server owns the arithmetic: correct Gemini if its budget verdict disagrees with the real total.
