@@ -95,6 +95,8 @@ export interface AppState {
   addToCart: (itemId: string, delta: number) => boolean
   replaceCartWith: (itemId: string) => void
   clearCart: () => void
+  /** Replaces the cart with these lines from one canteen (used by the Gemini assistant). */
+  setCart: (canteenId: string, lines: CartLine[]) => void
   placeOrder: (slotStart: number, pay: PayMethod, serving: Serving) => Promise<PlaceResult>
   /** 50% back to the student; each line becomes a flash deal for everyone else. */
   cancelOrder: (orderId: string) => Promise<CancelResult>
@@ -178,6 +180,16 @@ export const useApp = create<AppState>()(
         if (item) set({ cart: [{ itemId, qty: 1 }], cartCanteenId: item.canteenId })
       },
       clearCart: () => set({ cart: [], cartCanteenId: null }),
+      setCart: (canteenId, lines) => {
+        const menu = get().menu
+        const cart = lines
+          .map((l) => {
+            const m = menu.find((x) => x.id === l.itemId && x.canteenId === canteenId)
+            return m ? { itemId: m.id, qty: Math.max(1, Math.min(l.qty, m.stock, 10)) } : null
+          })
+          .filter((l): l is CartLine => !!l && l.qty > 0)
+        set({ cart, cartCanteenId: cart.length ? canteenId : null })
+      },
 
       placeOrder: async (slotStart, pay, serving) => {
         const s = get()

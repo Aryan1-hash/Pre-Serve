@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ReceiptText, Store, UserRound } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router'
+import { GeminiAssistant } from '../../components/GeminiAssistant'
 import { useChange } from '../../lib/hooks'
 import { canteenById } from '../../lib/seed'
 import { isActive, useApp } from '../../lib/store'
@@ -72,6 +73,7 @@ export default function StudentLayout() {
       <div className="relative mx-auto flex min-h-dvh max-w-md flex-col bg-cream lg:min-h-[calc(100dvh-48px)] lg:overflow-hidden lg:rounded-[2rem] lg:border lg:border-line lg:shadow-2xl">
         <main className={`flex-1 ${hideNav ? '' : 'pb-[calc(76px+env(safe-area-inset-bottom))]'}`}>
           <Outlet />
+          <GeminiAssistant />
         </main>
         {!hideNav && (
           <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md border-t border-line bg-paper/95 pb-safe backdrop-blur lg:absolute">

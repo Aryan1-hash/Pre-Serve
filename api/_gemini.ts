@@ -25,7 +25,7 @@ export interface AskResult {
 }
 
 // Tried in order; the next one is used when a model is busy (503/429) or retired (404).
-const MODELS = [process.env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-3-flash-preview'].filter(
+const MODELS = [process.env.GEMINI_MODEL, 'gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-3.1-flash-lite', 'gemini-3-flash-preview'].filter(
   (m, i, a): m is string => !!m && a.indexOf(m) === i,
 )
 
@@ -85,4 +85,160 @@ export async function askGemini(body: AskBody, apiKey: string | undefined): Prom
   const valid = new Set(options.map((o) => o.itemId))
   parsed.picks = (parsed.picks ?? []).filter((p) => valid.has(p.itemId)).slice(0, 3)
   return { status: 200, json: parsed }
+}
+
+// ── PreServe assistant: free text (typed or spoken) → a ready-to-pay cart ──
+
+export interface AssistItem {
+  itemId: string
+  canteenId: string
+  name: string
+  price: number
+  veg: boolean
+  prepMin: number
+  stock: number
+  category: string
+}
+export interface AssistCanteen {
+  id: string
+  name: string
+  block: string
+  walkMin: number | null
+  open: boolean
+}
+export interface AssistBody {
+  message: string
+  history?: { role: 'user' | 'assistant'; text: string }[]
+  time: string
+  here: string | null
+  canteens: AssistCanteen[]
+  items: AssistItem[]
+}
+type Lines = { itemId: string; qty: number }[]
+export interface AssistResult {
+  status: 'ok' | 'over_budget' | 'not_found' | 'need_info'
+  reply: string
+  budget: number | null
+  pick: { canteenId: string; items: Lines; total: number } | null
+  alternatives: { canteenId: string; items: Lines; total: number; note: string }[]
+  chips: string[]
+}
+
+const linesSchema = {
+  type: 'ARRAY',
+  items: { type: 'OBJECT', properties: { itemId: { type: 'STRING' }, qty: { type: 'INTEGER' } }, required: ['itemId', 'qty'] },
+}
+
+async function callGemini(apiKey: string, contents: unknown, schema: unknown, models: string[] = MODELS) {
+  const request = JSON.stringify({ contents, generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: schema } })
+  let res: Response | undefined
+  for (const model of models) {
+    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+      body: request,
+    })
+    if (res.ok || ![404, 429, 500, 503].includes(res.status)) break
+  }
+  if (!res || !res.ok) throw new Error(`Gemini error ${res?.status ?? ''}`)
+  const data = await res.json()
+  return JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}')
+}
+
+export async function assistOrder(body: AssistBody, apiKey: string | undefined): Promise<{ status: number; json: AssistResult | { error: string } }> {
+  if (!apiKey) return { status: 503, json: { error: 'Gemini is not configured on this server.' } }
+  const message = String(body?.message ?? '').slice(0, 400).trim()
+  if (!message) return { status: 400, json: { error: 'Tell me what you want to eat.' } }
+  const canteens = (body.canteens ?? []).slice(0, 20)
+  const items = (body.items ?? []).slice(0, 200)
+  const history = (body.history ?? []).slice(-6)
+
+  const prompt = `You are PreServe's ordering assistant at an Indian university. Students talk to you in English, Hindi or Hinglish, typed or spoken.
+Time now: ${body.time}. Student is currently in: ${body.here ?? 'unknown block'}.
+
+Your job: turn the request into ONE cart from ONE canteen that the student can pay for immediately.
+
+Data (JSON). Canteens (open=false means closed now, walkMin = walking minutes from the student):
+${JSON.stringify(canteens)}
+Menu items (stock 0 = sold out):
+${JSON.stringify(items)}
+
+Rules:
+- Use ONLY itemIds from the menu. Never invent dishes or prices. Only open canteens, only items with stock > 0, qty <= stock.
+- One order = one canteen. Prefer the canteen that has everything requested; among those, the shortest walk; then lower total.
+- Quantities: "2 samosa" = qty 2. If no quantity, use 1. Match dishes loosely ("dosa" can be "Masala Dosa", "chai" can be "Cutting Chai").
+- Budget: read it from words like "under 80", "80 ke andar", "budget 100", "₹60". total = sum(price*qty) must be <= budget for status "ok".
+- status "ok": pick fits everything (and the budget if given). reply: one friendly sentence naming canteen, total and walk time.
+- status "over_budget": the requested dish exists but nothing fits the budget. pick = the cheapest way to get exactly what they asked (it will be shown with an "Add anyway" button). alternatives = up to 2 carts that DO fit the budget with similar food. reply says how much over budget it is.
+- status "not_found": the dish is not on any open menu or is sold out everywhere. Say that plainly (mention "sold out" or "closed" if that is the reason). pick = null. alternatives = up to 2 similar options within budget.
+- status "need_info": the request is too vague to choose (e.g. "kuch bhi"). Ask ONE short question in reply. pick = null.
+- chips: 2-3 short follow-up replies the student might tap, e.g. "Raise to ₹100", "Veg only", "Add a chai", "Nearest canteen". Use the student's language style.
+- Keep reply under 30 words. Match the student's language (Hinglish in, Hinglish out).`
+
+  const contents = [
+    ...history.map((h) => ({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.text }] })),
+    { role: 'user', parts: [{ text: `${prompt}\n\nStudent says: "${message}"` }] },
+  ]
+  const schema = {
+    type: 'OBJECT',
+    properties: {
+      status: { type: 'STRING', enum: ['ok', 'over_budget', 'not_found', 'need_info'] },
+      reply: { type: 'STRING' },
+      budget: { type: 'NUMBER', nullable: true },
+      pick: { type: 'OBJECT', nullable: true, properties: { canteenId: { type: 'STRING' }, items: linesSchema }, required: ['canteenId', 'items'] },
+      alternatives: {
+        type: 'ARRAY',
+        items: { type: 'OBJECT', properties: { canteenId: { type: 'STRING' }, items: linesSchema, note: { type: 'STRING' } }, required: ['canteenId', 'items', 'note'] },
+      },
+      chips: { type: 'ARRAY', items: { type: 'STRING' } },
+    },
+    required: ['status', 'reply', 'alternatives', 'chips'],
+  }
+
+  let raw: { status?: string; reply?: string; budget?: number | null; pick?: { canteenId: string; items: Lines } | null; alternatives?: { canteenId: string; items: Lines; note: string }[]; chips?: string[] }
+  try {
+    // Fast model first: students are waiting between classes.
+    raw = await callGemini(apiKey, contents, schema, [...new Set([process.env.GEMINI_ASSIST_MODEL || 'gemini-flash-lite-latest', ...MODELS])])
+  } catch (e) {
+    return { status: 502, json: { error: e instanceof Error ? e.message : 'Gemini is unavailable right now.' } }
+  }
+
+  // Validate everything against the live menu: Gemini can't invent items, prices or quantities.
+  const openIds = new Set(canteens.filter((c) => c.open).map((c) => c.id))
+  const clean = (canteenId: string, lines: Lines) => {
+    if (!openIds.has(canteenId)) return null
+    const merged = new Map<string, number>()
+    for (const l of lines ?? []) {
+      const it = items.find((x) => x.itemId === l.itemId && x.canteenId === canteenId && x.stock > 0)
+      if (it) merged.set(it.itemId, Math.min(it.stock, 10, (merged.get(it.itemId) ?? 0) + Math.max(1, Math.round(l.qty || 1))))
+    }
+    const out = [...merged].map(([itemId, qty]) => ({ itemId, qty }))
+    if (!out.length) return null
+    const total = out.reduce((a, l) => a + l.qty * (items.find((x) => x.itemId === l.itemId)?.price ?? 0), 0)
+    return { canteenId, items: out, total }
+  }
+  const budget = typeof raw.budget === 'number' && raw.budget > 0 ? raw.budget : null
+  const pick = raw.pick ? clean(raw.pick.canteenId, raw.pick.items) : null
+  const alternatives = (raw.alternatives ?? [])
+    .map((a) => {
+      const c = clean(a.canteenId, a.items)
+      return c ? { ...c, note: String(a.note ?? '').slice(0, 80) } : null
+    })
+    .filter((a): a is NonNullable<typeof a> => !!a && (!budget || a.total <= budget))
+    .slice(0, 2)
+  let status = (['ok', 'over_budget', 'not_found', 'need_info'].includes(raw.status ?? '') ? raw.status : 'need_info') as AssistResult['status']
+  if (status === 'ok' && !pick) status = alternatives.length ? 'not_found' : 'need_info'
+  let reply = String(raw.reply ?? '').slice(0, 300)
+  // The server owns the arithmetic: correct Gemini if its budget verdict disagrees with the real total.
+  if (pick && budget && status === 'ok' && pick.total > budget) status = 'over_budget'
+  if (pick && status === 'over_budget' && (!budget || pick.total <= budget)) {
+    status = 'ok'
+    const c = canteens.find((x) => x.id === pick.canteenId)
+    const names = pick.items.map((l) => `${l.qty}× ${items.find((x) => x.itemId === l.itemId)?.name}`).join(', ')
+    reply = `${names} from ${c?.name ?? 'the canteen'}, ₹${pick.total}${budget ? ` (within your ₹${budget})` : ''}${c?.walkMin != null ? `, ${c.walkMin} min walk` : ''}.`
+  }
+  return {
+    status: 200,
+    json: { status, reply, budget, pick, alternatives, chips: (raw.chips ?? []).map(String).slice(0, 3) },
+  }
 }

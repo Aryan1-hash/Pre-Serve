@@ -19,13 +19,24 @@ On a large campus like LPU, students get a short break between classes, and most
 
 PreServe lets students **pre-order and pay** from their phone into a **5-minute pickup slot** that fits their walk from class. Each canteen caps how many orders it accepts per slot, so the kitchen gets a steady, predictable queue instead of a rush. When the food is ready it goes on a numbered shelf, the student gets notified, and pickup is a **10-second QR scan**. If a student cancels, they get 50% back and the food is offered to other students at **50% off**, so it isn't wasted.
 
-## Gemini AI meal finder
+## Ask Gemini: speak or type your order, get a ready-to-pay cart
 
-Students type what they're craving ("something spicy under ₹80, ready in 10 min") on the home screen. PreServe sends **Google Gemini** the live menu of every canteen that's open right now (prices, stock, prep time, veg, walking time from their block), and Gemini returns 1–3 real dishes with a one-line reason. Tapping a pick opens that canteen to order.
+A floating **Ask Gemini** button sits on every student screen. Tap it and say or type what you want, with a budget if you have one: "2 samosa aur ek chai, 60 ke andar". Hinglish is fine.
 
-- Server-side call, key never reaches the browser: [`api/ask.ts`](api/ask.ts) (Vercel function) and [`api/_gemini.ts`](api/_gemini.ts), with structured JSON output and automatic fallback across Gemini Flash models.
-- Picks are validated against the live menu, so Gemini can't invent dishes or prices.
-- Set `GEMINI_API_KEY` in `.env.local` (dev) or Vercel env vars.
+PreServe sends **Google Gemini** the live state of every canteen on your campus: which are open right now, every dish with price, stock and prep time, and the walking time from the block you're in. Gemini picks the nearest canteen that has everything within your budget and **fills your cart**, so you just tap Checkout and pay. It never pays on its own.
+
+When it can't find a perfect match:
+- **Over budget:** it shows the closest match with how much over it is ("₹30 over") and an **Add anyway** button, plus alternatives that fit.
+- **Sold out or closed:** it says so plainly and offers similar dishes.
+- **Too vague** ("kuch bhi"): it asks one short question instead of guessing.
+- **Your cart has another canteen's items:** it asks before replacing them.
+- **Follow-ups:** tap chips like "Raise to ₹80" or "Veg only".
+
+How it's built:
+- Server-side Gemini call ([`api/assist.ts`](api/assist.ts), [`api/_gemini.ts`](api/_gemini.ts)), so the API key never reaches the browser.
+- Structured JSON output (status, cart, alternatives, follow-up chips), with automatic fallback across Gemini Flash models when one is overloaded.
+- **The server owns the facts:** every item, quantity, price and stock level is re-checked against the live menu, and the server recomputes totals and budget, correcting Gemini if it gets the maths wrong.
+- Voice input uses the browser's speech recognition (en-IN). Gemini handles English, Hindi and Hinglish.
 
 ## Student interface
 
