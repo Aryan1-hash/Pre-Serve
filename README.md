@@ -42,7 +42,7 @@ The camera QR scanner needs HTTPS, which Vercel gives you.
 
 ## Demo script (about 3 min)
 
-1. Open `/stage` on a laptop, or use the floating **🧪 clock button** on a phone. The clock starts at **12:38 PM**.
+1. Open `/stage` on a laptop, or use the floating **🧪 clock button** on a phone. The clock shows **real time**. To demo a lunch rush at any hour, jump the clock from the demo panel (e.g. 12:38 PM) and press **Live** to go back.
 2. As a student: pick a block → open **Dakshin Express** → add a dosa and filter coffee → set "Free at 1:00" → take the **BEST** slot → pay.
 3. **Rush** drops 60 orders on the selected canteen. The toast shows how many the throttling engine moved to later slots, and the prep list adds them up.
 4. **Kitchen late** shifts every waiting student's ETA.

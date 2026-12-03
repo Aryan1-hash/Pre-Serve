@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { canteenById, canteensOf, MOCK_NAMES, SEED_SETTINGS, seedMenu, seedOps } from './seed'
-import { ceilTo, MIN, slotsFor, todayAt } from './time'
+import { ceilTo, MIN, slotsFor } from './time'
 import type { CanteenOps, CartLine, MenuItem, Order, OrderStatus, PayMethod, Serving, Settings, User } from './types'
 
 const STORE_KEY = 'preserve-v2'
@@ -91,7 +91,8 @@ interface AppState {
 }
 
 const freshState = () => ({
-  clockOffset: todayAt('12:38') - Date.now(),
+  /** 0 = real time. The demo panel can shift it for presentations. */
+  clockOffset: 0,
   user: null as User | null,
   here: null as string | null,
   focusCanteenId: null as string | null,
@@ -313,7 +314,12 @@ export const useApp = create<AppState>()(
         set({ ...freshState(), user: user ? { ...user, wallet: 500 } : null, focusCanteenId })
       },
     }),
-    { name: STORE_KEY, version: 2 },
+    {
+      name: STORE_KEY,
+      version: 3,
+      // v3: the clock follows real time by default (earlier versions started at 12:38).
+      migrate: (state, version) => (version < 3 ? { ...(state as object), clockOffset: 0 } : state) as AppState,
+    },
   ),
 )
 

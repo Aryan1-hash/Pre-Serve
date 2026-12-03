@@ -56,7 +56,7 @@ export function DemoPanel() {
               : 'bottom-[calc(16px+env(safe-area-inset-bottom))]'
         } ${pathname === '/checkout' || pathname === '/welcome' ? 'hidden' : ''}`}
       >
-        <FlaskConical size={14} className="text-turmeric" />
+        {live ? <span className="size-2 rounded-full bg-leaf ring-2 ring-leaf/30" aria-label="Live time" /> : <FlaskConical size={14} className="text-turmeric" />}
         <span className="tabular-nums">{fmtTime(t)}</span>
       </button>
 
@@ -160,7 +160,7 @@ export function DemoPanel() {
           onClick={() => {
             if (confirm('Reset all demo orders, stock and clock?')) {
               s.resetDemo()
-              toast('Demo reset', 'Fresh menu, no orders, clock at 12:38 PM.', 'ok')
+              toast('Demo reset', 'Fresh menu, no orders, clock back to real time.', 'ok')
             }
           }}
           className="tap mt-2 flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-chili"

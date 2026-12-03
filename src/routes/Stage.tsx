@@ -6,7 +6,7 @@ import { canteensOf, CANTEENS } from '../lib/seed'
 import { Logo } from '../components/ui'
 import { useNow } from '../lib/hooks'
 import { opsOf, useApp } from '../lib/store'
-import { fmtTime, todayAt } from '../lib/time'
+import { fmtTime } from '../lib/time'
 
 /** Presenter view: student, kitchen and counter live side by side (same-origin iframes share state). */
 export default function Stage() {
@@ -38,7 +38,7 @@ export default function Stage() {
               </option>
             ))}
           </select>
-          <Btn onClick={() => s.setClock(todayAt('12:38'))}>12:38</Btn>
+          <Btn onClick={() => s.setClock(null)} on={Math.abs(s.clockOffset) < 2000}>Live</Btn>
           <Btn onClick={() => s.shiftClock(5)}>+5 min</Btn>
           <Btn onClick={() => s.setOps(id, { delayMin: delay ? 0 : 5 })} on={!!delay}>
             Kitchen late
