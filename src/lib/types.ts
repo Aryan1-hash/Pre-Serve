@@ -39,11 +39,18 @@ export interface Campus {
   blocks: Block[]
 }
 
+export type CanteenKind = 'CC' | 'Canteen' | 'Café'
+
 export interface Canteen {
   id: string
   campusId: string
   blockId: string
   name: string
+  kind: CanteenKind
+  /** Where PreServe orders are handed over, e.g. "Counter 1 & 2". */
+  pickupPoint: string
+  /** Typical "ready in" window in minutes, shown on cards. */
+  readyIn: [number, number]
   tagline: string
   tags: string[]
   cover: string

@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { AlarmClock, ArrowLeft, ArrowRight, Clock3, Flame, Footprints, Star, Timer } from 'lucide-react'
+import { AlarmClock, ArrowLeft, ArrowRight, Clock3, Flame, Footprints, MapPin, Star, Timer } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
-import { Badge, DishPhoto, QtyStepper, Sheet, VegDot } from '../../components/ui'
+import { Badge, DishPhoto, KindBadge, QtyStepper, Sheet, VegDot } from '../../components/ui'
 import { BUSY_TONE, useCanteenLive } from '../../lib/canteen'
 import { useNow } from '../../lib/hooks'
 import { canteenById, CATEGORY_LABEL, dishPhoto } from '../../lib/seed'
@@ -55,7 +55,9 @@ function CanteenView({ id }: { id: string }) {
           <p className="text-xs font-semibold text-white/80">
             {live.block.name} · {live.block.label}
           </p>
-          <h1 className="font-display text-3xl leading-tight font-extrabold">{c.name}</h1>
+          <h1 className="flex items-center gap-2 font-display text-3xl leading-tight font-extrabold">
+            {c.name} <KindBadge kind={c.kind} className="text-[11px]" />
+          </h1>
           <p className="text-sm text-white/85">{c.tagline}</p>
         </div>
       </div>
@@ -66,6 +68,12 @@ function CanteenView({ id }: { id: string }) {
         </InfoChip>
         <InfoChip tone={live.open ? 'ok' : 'muted'}>
           <Clock3 size={13} /> {live.label}
+        </InfoChip>
+        <InfoChip tone="ok">
+          <Timer size={13} /> Ready in {c.readyIn[0]}–{c.readyIn[1]} mins
+        </InfoChip>
+        <InfoChip>
+          <MapPin size={13} /> {c.pickupPoint}
         </InfoChip>
         {live.walk !== null && (
           <InfoChip>

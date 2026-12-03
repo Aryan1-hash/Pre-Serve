@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { Toggle } from '../../components/ui'
 import { useChange, useNow } from '../../lib/hooks'
-import { blockOf, campusById, canteenById, canteensOf, CANTEENS, dishPhoto } from '../../lib/seed'
+import { blockOf, canteenById, canteensOf, CANTEENS, dishPhoto } from '../../lib/seed'
 import { etaOf, isActive, opsOf, useApp } from '../../lib/store'
 import { fmtDur, fmtTime, MIN, relMin } from '../../lib/time'
 import type { Canteen, Order } from '../../lib/types'
@@ -27,7 +27,6 @@ export function useStaffCanteen(base: string) {
 
 export function CanteenSwitcher({ canteen, base, dark }: { canteen: Canteen; base: string; dark?: boolean }) {
   const nav = useNavigate()
-  const campus = campusById(canteen.campusId)!
   return (
     <div className="min-w-0 flex-1">
       <select
@@ -43,7 +42,7 @@ export function CanteenSwitcher({ canteen, base, dark }: { canteen: Canteen; bas
         ))}
       </select>
       <p className={`truncate text-xs ${dark ? 'text-zinc-400' : 'text-muted'}`}>
-        {blockOf(canteen).name} · {campus.name}
+        {canteen.kind} · {blockOf(canteen).name} · {canteen.pickupPoint}
       </p>
     </div>
   )

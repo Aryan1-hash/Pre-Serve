@@ -3,7 +3,7 @@ import { Minus, Plus, X } from 'lucide-react'
 import QRCode from 'qrcode'
 import { useEffect, useState, type ReactNode } from 'react'
 import { dishPhoto } from '../lib/seed'
-import type { OrderStatus } from '../lib/types'
+import type { CanteenKind, OrderStatus } from '../lib/types'
 
 export function Logo({ size = 32, withText = true, light = false }: { size?: number; withText?: boolean; light?: boolean }) {
   return (
@@ -16,6 +16,17 @@ export function Logo({ size = 32, withText = true, light = false }: { size?: num
       )}
     </span>
   )
+}
+
+const KIND_STYLE: Record<CanteenKind, string> = {
+  CC: 'bg-indigo text-white',
+  Canteen: 'bg-turmeric text-ink',
+  Café: 'bg-chili text-white',
+}
+
+/** Outlet type tag: CC, Canteen or Café. */
+export function KindBadge({ kind, className = '' }: { kind: CanteenKind; className?: string }) {
+  return <span className={`inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide uppercase ${KIND_STYLE[kind]} ${className}`}>{kind}</span>
 }
 
 export function VegDot({ veg }: { veg: boolean }) {

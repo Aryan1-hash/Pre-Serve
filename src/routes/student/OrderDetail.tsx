@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { AlarmClock, ArrowLeft, Check, MapPin, ChefHat, Flame, PackageCheck, Receipt, SunMedium } from 'lucide-react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
-import { QrCode, StatusPill } from '../../components/ui'
+import { KindBadge, QrCode, StatusPill } from '../../components/ui'
 import { useNow } from '../../lib/hooks'
 import { blockOf, canteenById, dishPhoto, MINUTES_SAVED_PER_ORDER } from '../../lib/seed'
 import { etaOf, NO_SHOW_MIN, opsOf, useApp, WARM_MIN } from '../../lib/store'
@@ -40,9 +40,11 @@ export default function OrderDetail() {
         <div className="card flex items-center gap-3 p-3">
           <img src={dishPhoto(canteen.cover)} alt="" className="size-12 rounded-xl object-cover" />
           <div className="min-w-0 flex-1">
-            <p className="truncate font-semibold">{canteen.name}</p>
+            <p className="flex items-center gap-1.5 truncate font-semibold">
+              {canteen.name} <KindBadge kind={canteen.kind} />
+            </p>
             <p className="flex items-center gap-1 text-xs text-muted">
-              <MapPin size={11} /> {block.name} · {block.label} · PreServe shelf
+              <MapPin size={11} /> {block.name} · {canteen.pickupPoint}
             </p>
           </div>
         </div>

@@ -1,7 +1,7 @@
-import { AlarmClock, ChevronRight, Download, Footprints, MapPin, Search, Star, X } from 'lucide-react'
+import { AlarmClock, ChevronRight, Clock3, Download, Footprints, MapPin, Search, Star, X } from 'lucide-react'
 import { Link } from 'react-router'
 import { useMemo, useState } from 'react'
-import { StatusPill } from '../../components/ui'
+import { KindBadge, StatusPill } from '../../components/ui'
 import { BUSY_TONE, useCanteenLive } from '../../lib/canteen'
 import { useNow } from '../../lib/hooks'
 import { campusById, canteenById, canteensOf, dishPhoto, walkMin } from '../../lib/seed'
@@ -28,7 +28,7 @@ export default function Home() {
     const cs = canteensOf(user.campusId).map((c) => {
       const dishes = menu.filter((m) => m.canteenId === c.id)
       const matches = needle ? dishes.filter((m) => m.name.toLowerCase().includes(needle)) : []
-      const nameHit = !needle || `${c.name} ${c.tags.join(' ')}`.toLowerCase().includes(needle)
+      const nameHit = !needle || `${c.name} ${c.kind} ${c.tags.join(' ')}`.toLowerCase().includes(needle)
       return { c, matches, show: nameHit || matches.length > 0, walk: here ? walkMin(c.campusId, here, c.blockId) : 99 }
     })
     return cs.filter((x) => x.show).sort((a, b) => a.walk - b.walk || a.c.name.localeCompare(b.c.name))
@@ -149,7 +149,9 @@ function CanteenCard({ c, t, matches }: { c: Canteen; t: number; matches: MenuIt
           </span>
         )}
         <div className="absolute right-3 bottom-3 left-3 text-white">
-          <p className="font-display text-xl leading-tight font-bold">{c.name}</p>
+          <p className="flex items-center gap-2 font-display text-xl leading-tight font-bold">
+            {c.name} <KindBadge kind={c.kind} />
+          </p>
           <p className="text-xs text-white/85">
             {live.block.name} · {live.block.label}
           </p>
@@ -157,10 +159,15 @@ function CanteenCard({ c, t, matches }: { c: Canteen; t: number; matches: MenuIt
       </div>
       <div className="flex items-center gap-3 px-3.5 py-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] text-muted">{c.tags.join(' · ')}</p>
-          <p className="flex items-center gap-1 text-[13px] font-semibold">
-            <Star size={13} className="fill-turmeric text-turmeric" /> {c.rating.toFixed(1)}
+          <p className="flex items-center gap-1 truncate text-[13px] text-muted">
+            <Star size={13} className="shrink-0 fill-turmeric text-turmeric" /> <b className="text-ink">{c.rating.toFixed(1)}</b> · {c.tags.join(' · ')}
           </p>
+          <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted">
+            <MapPin size={11} className="shrink-0" /> {c.pickupPoint}
+          </p>
+          <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-leaf-50 px-2 py-0.5 text-[11px] font-bold text-leaf">
+            <Clock3 size={11} /> Ready in {c.readyIn[0]}–{c.readyIn[1]} mins
+          </span>
         </div>
         <div className="text-right">
           {live.nextSlot ? (

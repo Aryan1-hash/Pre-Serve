@@ -57,7 +57,7 @@ function CounterView({ canteen }: { canteen: Canteen }) {
             <ArrowLeft size={20} />
           </Link>
           <CanteenSwitcher canteen={canteen} base="/counter" />
-          <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo">Grab & Go</span>
+          <span className="max-w-28 shrink-0 truncate rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo">{canteen.pickupPoint}</span>
         </div>
         <div className="mx-auto mt-3 grid max-w-5xl grid-cols-3 gap-2">
           <Kpi n={avg ? `${avg.toFixed(1)}s` : '–'} label="Avg handover" accent />
