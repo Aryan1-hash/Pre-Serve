@@ -1,6 +1,47 @@
+<p align="center"><img src="docs/logo/preserve-logo-light.png" alt="PreServe" width="420"></p>
+
 # PreServe: Pre-order. Pick up. Save your break.
 
 A proof-of-concept PWA for pre-ordering campus canteen food into 5-minute pickup slots that match your break timetable.
+
+**Live demo:** https://pre-serve-snowy.vercel.app · presenter view at [`/stage`](https://pre-serve-snowy.vercel.app/stage)
+
+## Problem statement
+
+On a large campus like LPU, students get a short break between classes, and most of it disappears at the canteen:
+
+- **Students lose their break to the queue.** They walk across blocks, wait in a crowded line to order, pay, then wait again for a paper token to be called. Many give up and skip the meal or arrive late to the next class.
+- **Kitchens get every order at once.** When a class lets out, hundreds of students hit the same counters in the same few minutes. The kitchen has no idea what's coming, so it either over-cooks and wastes food or runs out.
+- **Pickup is chaotic.** Paper tokens get lost, names are shouted over the noise, and nobody knows when their food will actually be ready.
+- **Food goes to waste.** Orders that are cancelled or never collected are thrown away, and the canteen loses that money.
+
+## Our solution
+
+PreServe lets students **pre-order and pay** from their phone into a **5-minute pickup slot** that fits their walk from class. Each canteen caps how many orders it accepts per slot, so the kitchen gets a steady, predictable queue instead of a rush. When the food is ready it goes on a numbered shelf, the student gets notified, and pickup is a **10-second QR scan**. If a student cancels, they get 50% back and the food is offered to other students at **50% off**, so it isn't wasted.
+
+## Student interface
+
+![Student home, canteen menu and pickup-time selection](docs/screenshots/preserve-student-ui-three-screens.png)
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/01-campus-picker.png" width="200"><br><sub>Pick your campus</sub></td>
+    <td align="center"><img src="docs/screenshots/02-student-home.png" width="200"><br><sub>Canteens sorted by walk time</sub></td>
+    <td align="center"><img src="docs/screenshots/03-canteen-menu.png" width="200"><br><sub>Canteen menu with live stock</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/05-time-slot-selection.png" width="200"><br><sub>Choose a 5-minute pickup slot</sub></td>
+    <td align="center"><img src="docs/screenshots/06-checkout-serving-payment.png" width="200"><br><sub>Packed or dine-in, then pay</sub></td>
+    <td align="center"><img src="docs/screenshots/08-order-token-qr.png" width="200"><br><sub>Pickup token and QR code</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/15-cancel-order-sheet.png" width="200"><br><sub>Cancel for a 50% refund</sub></td>
+    <td align="center"><img src="docs/screenshots/17-flash-deals-home.png" width="200"><br><sub>Cancelled food at 50% off</sub></td>
+    <td align="center"><img src="docs/screenshots/18-flash-deal-claim.png" width="200"><br><sub>Grab a flash deal</sub></td>
+  </tr>
+</table>
+
+Kitchen and counter screens: [kitchen dashboard](docs/screenshots/10-kitchen-dashboard-tablet.png), [prep list](docs/screenshots/11-kitchen-prep-list.png), [pickup counter](docs/screenshots/12-pickup-counter-verified.png), [presenter view](docs/screenshots/13-presenter-view.png). Architecture: [user flow](docs/diagrams/01-user-flow.png), [system architecture](docs/diagrams/02-system-architecture.png).
 
 PreServe supports a **shared class demo** backed by Supabase and a **local demo** that runs in one browser with localStorage. Payments are simulated in both modes.
 
