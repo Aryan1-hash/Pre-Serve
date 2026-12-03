@@ -1,15 +1,17 @@
 import { motion } from 'motion/react'
 import { AlarmClock, ArrowLeft, Check, Footprints, Info, Loader2, ShieldCheck, Sparkles, Wallet } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import { ScrollRow } from '../../components/ScrollRow'
 import { DishPhoto, QtyStepper, SERVING_META, ServingIcon, Sheet, VegDot } from '../../components/ui'
+import { LIVE } from '../../lib/backend'
 import { useNow } from '../../lib/hooks'
 import { blockOf, campusById, canteenById, walkMin } from '../../lib/seed'
 import { NO_SHOW_MIN, opsOf, slotLoad, useApp } from '../../lib/store'
-import { fmtShort, fmtTime, freeAtOptions, MIN, slotsFor } from '../../lib/time'
+import { fmtTime, freeAtOptions, hoursToday, MIN, slotsFor } from '../../lib/time'
 import type { Order, PayMethod, Serving } from '../../lib/types'
 import { inr, toast } from '../../lib/ui'
+import PickupTimePicker from './PickupTimePicker'
 import { Chip } from './Welcome'
 
 const UPI_APPS = ['GPay', 'PhonePe', 'Paytm', 'BHIM']
@@ -22,6 +24,7 @@ export default function Checkout() {
   const cart = useApp((s) => s.cart)
   const canteenId = useApp((s) => s.cartCanteenId)
   const orders = useApp((s) => s.orders)
+  const slotLoads = useApp((s) => s.slotLoads)
   const settings = useApp((s) => s.settings)
   const allOps = useApp((s) => s.ops)
   const here = useApp((s) => s.here)
@@ -41,15 +44,12 @@ export default function Checkout() {
   const leaveAt = freeAt === 'now' ? t : freeAt
   const arrive = leaveAt + walk * MIN
 
-  const slots = useMemo(() => (canteen ? slotsFor(canteen, t, settings.leadMin, settings.slotMinutes) : []), [canteen, t, settings.leadMin, settings.slotMinutes])
-  const hasRoom = (s: number) => canteen && slotLoad(orders, canteen.id, s) < ops.slotCap
-  const recommended = slots.find((s) => s >= arrive && hasRoom(s)) ?? slots.find((s) => hasRoom(s))
-
-  const [slot, setSlot] = useState<number | undefined>(recommended)
-  useEffect(() => {
-    setSlot(recommended)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recommended])
+  const slots = useMemo(() => (canteen ? slotsFor(canteen, t, settings.leadMin, settings.slotMinutes, Infinity) : []), [canteen, t, settings.leadMin, settings.slotMinutes])
+  const remainingAt = (slot: number) => canteen ? Math.max(0, ops.slotCap - slotLoad(orders, canteen.id, slot, slotLoads)) : 0
+  const recommended = slots.find((s) => s >= arrive && remainingAt(s) > 0) ?? slots.find((s) => remainingAt(s) > 0)
+  const [chosenSlot, setChosenSlot] = useState<number>()
+  const slot = chosenSlot ?? recommended
+  const canBook = slot !== undefined && slots.includes(slot) && remainingAt(slot) > 0
 
   const [pay, setPay] = useState<PayMethod>(user.wallet >= 50 ? 'wallet' : 'upi')
   const [upiApp, setUpiApp] = useState('GPay')
@@ -64,15 +64,16 @@ export default function Checkout() {
   if ((!cart.length || !canteen) && phase === 'idle') return <Navigate to="/" replace />
   if (!canteen) return null
   const block = blockOf(canteen)
+  const hours = hoursToday(canteen, t)
 
   const startPay = () => {
-    if (!slot) return toast('Pick a pickup slot first', undefined, 'warn')
+    if (!canBook) return toast('Choose an available pickup time', undefined, 'warn')
     if (walletShort) return toast('Not enough wallet balance', 'Switch to UPI to continue.', 'warn')
     setHere(from)
     setPhase('paying')
     setTimeout(
-      () => {
-        const r = placeOrder(slot, pay, serving)
+      async () => {
+        const r = await placeOrder(slot, pay, serving)
         if (!r.ok) {
           setPhase('idle')
           toast("Couldn't place order", r.error, 'bad')
@@ -137,7 +138,7 @@ export default function Checkout() {
             </Chip>
             {freeOpts.map((f) => (
               <Chip key={f} small on={freeAt === f} onClick={() => setFreeAt(f)}>
-                {fmtShort(f)}
+                {fmtTime(f)}
               </Chip>
             ))}
           </ScrollRow>
@@ -151,43 +152,14 @@ export default function Checkout() {
         </section>
 
         <section>
-          <div className="mb-2 flex items-baseline justify-between">
-            <h2 className="font-display text-lg font-bold">Pickup slot</h2>
-            <span className="text-xs text-muted">max {ops.slotCap} orders / slot</span>
-          </div>
-          {slots.length ? (
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-              {slots.map((s) => {
-                const load = slotLoad(orders, canteen.id, s)
-                const left = ops.slotCap - load
-                const full = left <= 0
-                const early = s < arrive
-                const sel = slot === s
-                return (
-                  <button
-                    key={s}
-                    disabled={full}
-                    onClick={() => setSlot(s)}
-                    className={`tap relative rounded-2xl border-2 px-2 pt-2.5 pb-2 text-left transition disabled:active:scale-100 ${
-                      sel ? 'border-indigo bg-indigo text-white shadow-lift' : full ? 'border-transparent bg-line/50 text-muted' : early ? 'border-line bg-paper/60 text-muted' : 'border-line bg-paper'
-                    }`}
-                  >
-                    {s === recommended && !sel && <span className="absolute -top-2 right-1.5 rounded-full bg-turmeric px-1.5 text-[9px] font-bold text-ink">BEST</span>}
-                    <span className="block font-display text-[17px] font-bold">{fmtShort(s)}</span>
-                    <span className={`block text-[11px] font-medium ${sel ? 'text-indigo-100' : ''}`}>{full ? 'Full' : early ? 'Before you arrive' : `${left} left`}</span>
-                    <span className={`mt-1.5 block h-1 overflow-hidden rounded-full ${sel ? 'bg-white/25' : 'bg-line'}`}>
-                      <span
-                        className={`block h-full rounded-full ${sel ? 'bg-turmeric' : full ? 'bg-chili' : left <= 4 ? 'bg-turmeric' : 'bg-leaf'}`}
-                        style={{ width: `${Math.min(100, (load / ops.slotCap) * 100)}%` }}
-                      />
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          ) : (
-            <p className="rounded-2xl bg-paper p-4 text-sm text-muted">No pickup slots left today at {canteen.name}. It opens at {canteen.opens} tomorrow.</p>
-          )}
+          <PickupTimePicker
+            hours={`${fmtTime(hours.open)} – ${fmtTime(hours.close)}`}
+            slots={slots}
+            recommended={recommended}
+            selected={slot}
+            remainingAt={remainingAt}
+            onSelect={setChosenSlot}
+          />
           {ops.delayMin > 0 && slot && (
             <p className="mt-3 flex items-center gap-2 text-[13px] text-[#9a6700]">
               <AlarmClock size={15} /> Kitchen is ~{ops.delayMin} min behind. Expect it at {fmtTime(slot + ops.delayMin * MIN)}.
@@ -237,7 +209,7 @@ export default function Checkout() {
         </section>
 
         <section>
-          <h2 className="mb-3 font-display text-lg font-bold">Pay upfront</h2>
+          <h2 className="mb-3 font-display text-lg font-bold">{LIVE ? 'Demo payment' : 'Pay upfront'}</h2>
           <div className="space-y-2">
             <PayOption on={pay === 'wallet'} onClick={() => setPay('wallet')}>
               <Wallet size={20} className="text-indigo" />
@@ -250,7 +222,7 @@ export default function Checkout() {
               <span className="grid size-5 place-items-center text-[10px] font-black text-indigo">UPI</span>
               <div className="flex-1">
                 <p className="font-semibold">UPI</p>
-                <p className="text-xs text-muted">Auto-confirmed. No screenshots at the counter</p>
+                <p className="text-xs text-muted">{LIVE ? 'Simulated UPI payment' : 'Auto-confirmed. No screenshots at the counter'}</p>
               </div>
             </PayOption>
             {pay === 'upi' && (
@@ -292,10 +264,10 @@ export default function Checkout() {
       <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md border-t border-line bg-paper/95 px-5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] backdrop-blur lg:absolute">
         <button
           onClick={startPay}
-          disabled={!slot || walletShort}
+          disabled={!canBook || walletShort}
           className="tap flex w-full items-center justify-between rounded-2xl bg-indigo px-5 py-4 font-semibold text-white shadow-lift disabled:opacity-40"
         >
-          <span>{slot ? `Pickup ${fmtTime(slot)}` : 'Pick a slot'}</span>
+          <span>{canBook ? `Pickup ${fmtTime(slot)}` : 'Pick a time'}</span>
           <span className="flex items-center gap-1.5">
             <ShieldCheck size={18} /> Pay {inr(total)}
           </span>

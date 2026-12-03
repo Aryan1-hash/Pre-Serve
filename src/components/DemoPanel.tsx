@@ -1,6 +1,7 @@
 import { ChefHat, Clock, ExternalLink, FlaskConical, MonitorSmartphone, RotateCcw, ScanLine, Smartphone, Zap } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
+import { LIVE } from '../lib/backend'
 import { useNow } from '../lib/hooks'
 import { canteenById, canteensOf, CANTEENS } from '../lib/seed'
 import { opsOf, useApp } from '../lib/store'
@@ -22,8 +23,7 @@ export function demoCanteenId() {
   return canteenById(s.focusCanteenId ?? undefined)?.id ?? canteensOf(s.user?.campusId)[0]?.id ?? CANTEENS[0].id
 }
 
-export function runRush(n: number) {
-  const id = demoCanteenId()
+export function runRush(n: number, id = demoCanteenId()) {
   const r = useApp.getState().simulateRush(id, n)
   if (!r.placed) return toast(`No open slots at ${canteenById(id)?.name}`, 'It may be closed now. Jump the clock or pick another canteen.', 'warn')
   toast(
@@ -34,9 +34,8 @@ export function runRush(n: number) {
 }
 
 /** Another (simulated) student cancels, so their food shows up as a flash deal. */
-export function runCancel() {
-  const id = demoCanteenId()
-  const r = useApp.getState().simulateCancel(id)
+export async function runCancel(id = demoCanteenId()) {
+  const r = await useApp.getState().simulateCancel(id)
   if (!r.ok) return toast(`Nothing to cancel at ${canteenById(id)?.name}`, r.error, 'warn')
   // The student app shows its own "Flash deal" toast; only staff screens need this one.
   if (!/^\/(kitchen|counter|stage)/.test(location.pathname)) return
@@ -72,7 +71,7 @@ export function DemoPanel() {
 
       <Sheet open={open} onClose={() => setOpen(false)} title="Demo controls">
         <p className="-mt-1 mb-4 text-[13px] text-muted">
-          Nothing here is real. The clock, kitchen and other students are all simulated on this device.
+          {LIVE ? 'Your clock and kitchen controls apply to the entire class demo. Payments are simulated.' : 'The clock, kitchen and other students are simulated on this device.'}
         </p>
 
         <Section icon={<Clock size={15} />} title="Demo clock">
@@ -130,7 +129,7 @@ export function DemoPanel() {
           <button onClick={() => runRush(8)} className="tap mt-2 w-full rounded-xl border border-line px-4 py-2.5 text-sm font-medium">
             Add 8 orders
           </button>
-          <button onClick={runCancel} className="tap mt-2 w-full rounded-xl border border-chili/30 bg-chili-50 px-4 py-2.5 text-left text-sm font-semibold text-chili">
+          <button onClick={() => void runCancel()} className="tap mt-2 w-full rounded-xl border border-chili/30 bg-chili-50 px-4 py-2.5 text-left text-sm font-semibold text-chili">
             Another student cancels
             <span className="block text-xs font-normal">50% refund to them, their food flashed at 50% off for you</span>
           </button>
@@ -171,9 +170,8 @@ export function DemoPanel() {
         </Section>
 
         <button
-          onClick={() => {
-            if (confirm('Reset all demo orders, stock and clock?')) {
-              s.resetDemo()
+          onClick={async () => {
+            if (confirm('Reset all demo orders, stock and clock?') && await s.resetDemo()) {
               toast('Demo reset', 'Fresh menu, no orders, clock back to real time.', 'ok')
             }
           }}

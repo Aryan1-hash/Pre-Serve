@@ -1,12 +1,19 @@
 import type { Canteen } from './types'
 
 export const MIN = 60_000
+// Campus hours and pickup labels use India Standard Time.
+const IST = 330 * MIN
+
+export function startOfHour(ms: number) {
+  const hour = 60 * MIN
+  return Math.floor((ms + IST) / hour) * hour - IST
+}
 
 function at(dayMs: number, hhmm: string) {
-  const d = new Date(dayMs)
+  const d = new Date(dayMs + IST)
   const [h, m] = hhmm.split(':').map(Number)
-  d.setHours(h, m, 0, 0)
-  return d.getTime()
+  d.setUTCHours(h, m, 0, 0)
+  return d.getTime() - IST
 }
 
 export const ceilTo = (t: number, minutes: number) => Math.ceil(t / (minutes * MIN)) * minutes * MIN
@@ -22,15 +29,21 @@ export function openState(c: Canteen, t: number): { open: boolean; label: string
   return { open: true, label: `Open till ${fmtTime(close)}` }
 }
 
-/**
- * Pickup blocks for a canteen today: 5-min slots from the order cut-off (now + lead)
- * or opening time, until 5 min before closing, capped to a horizon.
- */
-export function slotsFor(c: Canteen, t: number, leadMin: number, slotMinutes = 5, horizonMin = 90): number[] {
+function pickupWindow(c: Canteen, t: number, leadMin: number, slotMinutes: number) {
   const { open, close } = hoursToday(c, t)
-  const first = ceilTo(Math.max(t + leadMin * MIN, open), slotMinutes)
+  return { first: ceilTo(Math.max(t + leadMin * MIN, open), slotMinutes), last: close - slotMinutes * MIN }
+}
+
+export function isPickupSlot(c: Canteen, slot: number, t: number, leadMin: number, slotMinutes: number) {
+  const { first, last } = pickupWindow(c, t, leadMin, slotMinutes)
+  return slot >= first && slot <= last && slot % (slotMinutes * MIN) === 0
+}
+
+/** Five-minute pickup blocks from the order cut-off through the booking horizon. */
+export function slotsFor(c: Canteen, t: number, leadMin: number, slotMinutes = 5, horizonMin = 90): number[] {
+  const { first, last } = pickupWindow(c, t, leadMin, slotMinutes)
   const out: number[] = []
-  for (let s = first; s <= close - slotMinutes * MIN && s < first + horizonMin * MIN; s += slotMinutes * MIN) out.push(s)
+  for (let s = first; s <= last && s < first + horizonMin * MIN; s += slotMinutes * MIN) out.push(s)
   return out
 }
 
@@ -43,9 +56,9 @@ export function freeAtOptions(t: number, count = 6) {
 }
 
 export function fmtTime(ms: number) {
-  const d = new Date(ms)
-  let h = d.getHours()
-  const m = d.getMinutes()
+  const d = new Date(ms + IST)
+  let h = d.getUTCHours()
+  const m = d.getUTCMinutes()
   const ap = h >= 12 ? 'PM' : 'AM'
   h = h % 12 || 12
   return `${h}:${String(m).padStart(2, '0')} ${ap}`

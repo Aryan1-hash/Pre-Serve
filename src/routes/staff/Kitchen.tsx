@@ -1,10 +1,11 @@
 import { ArrowLeft, Contrast, Flame, Minus, PackageCheck, Plus, Volume2, VolumeX, Zap } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { ServingTag, Toggle } from '../../components/ui'
+import { getClient, LIVE, useSync } from '../../lib/backend'
 import { useChange, useNow } from '../../lib/hooks'
 import { blockOf, canteenById, canteensOf, CANTEENS, dishPhoto } from '../../lib/seed'
-import { etaOf, isActive, isLiveDeal, opsOf, useApp } from '../../lib/store'
+import { etaOf, isActive, isLiveDeal, MAX_SLOT_CAP, opsOf, slotLoad, useApp } from '../../lib/store'
 import { fmtDur, fmtTime, MIN, relMin } from '../../lib/time'
 import type { Canteen, Order } from '../../lib/types'
 import { ping, toast, unlockAudio } from '../../lib/ui'
@@ -58,6 +59,7 @@ function KitchenView({ canteen }: { canteen: Canteen }) {
   const s = useApp()
   const t = useNow()
   const [tab, setTab] = useState<Tab>('queue')
+  const connection = useSync((sync) => sync.state)
   const hc = s.settings.highContrast
   const mine = s.orders.filter((o) => o.canteenId === canteen.id)
 
@@ -100,6 +102,12 @@ function KitchenView({ canteen }: { canteen: Canteen }) {
           </IconBtn>
         </div>
 
+        {LIVE && (
+          <div className="mx-auto mt-2 flex max-w-7xl items-center justify-between gap-2 text-xs">
+            <span className={C.muted}>{connection === 'live' ? 'Shared kitchen connected' : 'Waiting for shared kitchen'}</span>
+            <button className="tap underline" onClick={async () => (await getClient()).auth.signOut({ scope: 'local' })}>Sign out of kitchen</button>
+          </div>
+        )}
         <div className="mx-auto mt-3 grid max-w-7xl grid-cols-4 gap-2">
           <Kpi C={C} n={active.filter((o) => o.status === 'placed').length} label="To start" />
           <Kpi C={C} n={active.filter((o) => o.status === 'preparing').length} label="Cooking" accent="text-turmeric" />
@@ -126,7 +134,7 @@ function KitchenView({ canteen }: { canteen: Canteen }) {
               <div className="flex flex-col items-center py-12 text-center">
                 <img src="/img/kitchen.webp" alt="" className="mb-5 w-72 rounded-3xl opacity-90" />
                 <p className="font-display text-xl font-bold">No pre-orders in the queue</p>
-                <p className={`mt-1 max-w-sm text-sm ${C.muted}`}>This is the calm the paper-token chaos never had. Open the demo panel and simulate a rush.</p>
+                <p className={`mt-1 max-w-sm text-sm ${C.muted}`}>{LIVE ? `Orders from students who choose ${canteen.name} will appear here.` : 'Open the demo panel to simulate a rush.'}</p>
               </div>
             )}
             {groups.map(([slot, list]) => (
@@ -256,7 +264,7 @@ function DealStrip({ canteenId, t, C }: { canteenId: string; t: number; C: Theme
 
 function SlotGroup({ canteenId, slot, list, t, C }: { canteenId: string; slot: number; list: Order[]; t: number; C: Theme }) {
   const ops = useApp((s) => opsOf(s.ops, canteenId))
-  const total = useApp((s) => s.orders.filter((o) => o.canteenId === canteenId && o.slotStart === slot && o.status !== 'forfeited').length)
+  const total = useApp((s) => slotLoad(s.orders, canteenId, slot))
   const advanceBatch = useApp((s) => s.advanceBatch)
   const placed = list.filter((o) => o.status === 'placed').length
   const cooking = list.filter((o) => o.status === 'preparing').length
@@ -417,8 +425,6 @@ function Stock({ canteenId, C }: { canteenId: string; C: Theme }) {
 function SettingsTab({ canteen, C }: { canteen: Canteen; C: Theme }) {
   const st = useApp((s) => s.settings)
   const set = useApp((s) => s.setSettings)
-  const ops = useApp((s) => opsOf(s.ops, canteen.id))
-  const setOps = useApp((s) => s.setOps)
   return (
     <div className="mx-auto max-w-xl space-y-3">
       <div className={`${C.card} p-4`}>
@@ -427,21 +433,7 @@ function SettingsTab({ canteen, C }: { canteen: Canteen; C: Theme }) {
           Open {canteen.opens}–{canteen.closes} · {blockOf(canteen).name}
         </p>
       </div>
-      <div className={`${C.card} flex items-center justify-between gap-3 p-4`}>
-        <div>
-          <p className="font-semibold">Max orders per 5-min slot</p>
-          <p className={`text-xs ${C.muted}`}>Throttling engine. Extra orders are pushed to the next free slot.</p>
-        </div>
-        <div className="flex items-center gap-1">
-          <button aria-label="Lower cap" onClick={() => setOps(canteen.id, { slotCap: Math.max(3, ops.slotCap - 1) })} className={`tap grid size-9 place-items-center rounded-lg ${C.chip}`}>
-            <Minus size={16} />
-          </button>
-          <span className="w-9 text-center font-display text-xl font-bold">{ops.slotCap}</span>
-          <button aria-label="Raise cap" onClick={() => setOps(canteen.id, { slotCap: Math.min(40, ops.slotCap + 1) })} className={`tap grid size-9 place-items-center rounded-lg ${C.chip}`}>
-            <Plus size={16} />
-          </button>
-        </div>
-      </div>
+      <SlotCapacity canteenId={canteen.id} C={C} />
       <div className={`${C.card} flex items-center justify-between gap-3 p-4`}>
         <div>
           <p className="font-semibold">Order cut-off</p>
@@ -470,5 +462,46 @@ function SettingsTab({ canteen, C }: { canteen: Canteen; C: Theme }) {
         <Toggle on={st.highContrast} onChange={(v) => set({ highContrast: v })} label="High contrast" />
       </div>
     </div>
+  )
+}
+
+function SlotCapacity({ canteenId, C }: { canteenId: string; C: Theme }) {
+  const cap = useApp((s) => opsOf(s.ops, canteenId).slotCap)
+  const setOps = useApp((s) => s.setOps)
+  const [draft, setDraft] = useState<string | null>(null)
+  const value = draft ?? String(cap)
+  const limit = Number(value)
+  const valid = Number.isInteger(limit) && limit >= 1 && limit <= MAX_SLOT_CAP
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!valid || limit === cap) return
+    setOps(canteenId, { slotCap: limit })
+    setDraft(null)
+  }
+
+  return (
+    <form onSubmit={save} className={`${C.card} flex flex-wrap items-end justify-between gap-3 p-4`}>
+      <div className="min-w-0 flex-1 basis-44">
+        <label htmlFor="slot-capacity" className="block font-semibold">Orders per 5-minute slot</label>
+        <p className={`text-xs ${C.muted}`}>Set this canteen’s limit for new bookings.</p>
+      </div>
+      <div className="flex items-center gap-2">
+        <input
+          id="slot-capacity"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={MAX_SLOT_CAP}
+          required
+          value={value}
+          onChange={(event) => setDraft(event.target.value)}
+          className={`tap w-20 rounded-xl px-2 text-center font-display font-bold outline-offset-2 focus-visible:outline-2 ${C.chip}`}
+        />
+        <button type="submit" disabled={!valid || limit === cap} className={`tap rounded-xl px-3 text-sm font-semibold disabled:opacity-50 ${C.segOn}`}>
+          Save
+        </button>
+      </div>
+    </form>
   )
 }

@@ -1,15 +1,16 @@
 /**
- * The whole "backend" for the prototype. Every action here maps 1:1 to a future
- * API call / Postgres function (see README → Production stack). State persists to
- * localStorage and syncs across tabs/iframes via the `storage` event.
+ * Student and kitchen actions for the local and shared demos. Shared orders
+ * are stored in Supabase. Browser state keeps the cart and student profile.
  */
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { LIVE, newOrderKey, remote, useSync, waitForStaffWrites, withRemoteResult } from './backend'
 import { canteenById, canteensOf, MOCK_NAMES, SEED_SETTINGS, seedMenu, seedOps } from './seed'
-import { ceilTo, MIN, slotsFor } from './time'
+import { ceilTo, isPickupSlot, MIN, slotsFor } from './time'
+import { toast } from './ui'
 import type { CanteenOps, CartLine, Deal, MenuItem, Order, OrderStatus, PayMethod, Serving, Settings, User } from './types'
 
-const STORE_KEY = 'preserve-v2'
+const STORE_KEY = LIVE ? 'preserve-shared-v1' : 'preserve-v2'
 const SHELVES = ['A', 'B', 'C', 'D', 'E'].flatMap((r) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${r}${n}`))
 const TOKEN_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
@@ -33,6 +34,7 @@ const maxPrep = (o: Order, menu: MenuItem[]) => Math.max(2, ...o.lines.map((l) =
 
 export const isActive = (o: Order) => o.status === 'placed' || o.status === 'preparing' || o.status === 'ready'
 
+export const MAX_SLOT_CAP = 999
 const DEFAULT_OPS: CanteenOps = { slotCap: 15, delayMin: 0 }
 export const opsOf = (ops: Record<string, CanteenOps>, canteenId: string) => ops[canteenId] ?? DEFAULT_OPS
 
@@ -44,7 +46,8 @@ export const etaOf = (o: Order, ops: Record<string, CanteenOps>) =>
 export const WARM_MIN = 10
 export const NO_SHOW_MIN = 15
 
-export function slotLoad(orders: Order[], canteenId: string, slotStart: number) {
+export function slotLoad(orders: Order[], canteenId: string, slotStart: number, loads?: Record<string, number>) {
+  if (loads) return loads[`${canteenId}:${slotStart}`] ?? 0
   return orders.filter((o) => o.canteenId === canteenId && o.slotStart === slotStart && o.status !== 'forfeited' && o.status !== 'cancelled').length
 }
 
@@ -65,9 +68,11 @@ export const isLiveDeal = (d: Deal, t: number) => d.status === 'live' && d.left 
 export type PlaceResult = { ok: true; order: Order } | { ok: false; error: string }
 export type CancelResult = { ok: true; refund: number; deals: Deal[] } | { ok: false; error: string }
 
-interface AppState {
+export interface AppState {
   clockOffset: number
   user: User | null
+  orderKey: string | null
+  slotLoads?: Record<string, number>
   /** Block the student is in right now (rooms change daily, so it's asked each time). */
   here: string | null
   /** Canteen used by the kitchen/counter/demo tools. */
@@ -90,13 +95,13 @@ interface AppState {
   addToCart: (itemId: string, delta: number) => boolean
   replaceCartWith: (itemId: string) => void
   clearCart: () => void
-  placeOrder: (slotStart: number, pay: PayMethod, serving: Serving) => PlaceResult
+  placeOrder: (slotStart: number, pay: PayMethod, serving: Serving) => Promise<PlaceResult>
   /** 50% back to the student; each line becomes a flash deal for everyone else. */
-  cancelOrder: (orderId: string) => CancelResult
+  cancelOrder: (orderId: string) => Promise<CancelResult>
   /** First to pay wins: re-checks what's left at the moment of purchase. */
-  claimDeal: (dealId: string, qty: number, pay: PayMethod) => PlaceResult
+  claimDeal: (dealId: string, qty: number, pay: PayMethod) => Promise<PlaceResult>
   /** Demo: a simulated student cancels one of their orders at this canteen. */
-  simulateCancel: (canteenId: string) => CancelResult
+  simulateCancel: (canteenId: string) => Promise<CancelResult>
   setStatus: (orderId: string, status: OrderStatus) => void
   advance: (orderId: string) => void
   advanceBatch: (canteenId: string, slotStart: number, from: OrderStatus) => void
@@ -109,13 +114,15 @@ interface AppState {
   tick: () => void
   simulateRush: (canteenId: string, n: number) => { placed: number; rerouted: number; rejected: number }
   dismissInstall: () => void
-  resetDemo: () => void
+  resetDemo: () => Promise<boolean>
 }
 
 const freshState = () => ({
   /** 0 = real time. The demo panel can shift it for presentations. */
   clockOffset: 0,
   user: null as User | null,
+  orderKey: null as string | null,
+  slotLoads: LIVE ? {} as Record<string, number> : undefined,
   here: null as string | null,
   focusCanteenId: null as string | null,
   menu: seedMenu(),
@@ -133,7 +140,12 @@ export const useApp = create<AppState>()(
     (set, get) => ({
       ...freshState(),
 
-      onboard: (u) => set({ user: { ...u, id: uid(), wallet: 500 }, here: null, focusCanteenId: canteensOf(u.campusId)[0]?.id ?? null }),
+      onboard: (u) => set({
+        user: { ...u, id: uid(), wallet: 500 },
+        orderKey: LIVE ? newOrderKey() : null,
+        here: null,
+        focusCanteenId: canteensOf(u.campusId)[0]?.id ?? null,
+      }),
       setCampus: (campusId) =>
         set((s) => ({
           user: s.user ? { ...s.user, campusId } : s.user,
@@ -142,7 +154,10 @@ export const useApp = create<AppState>()(
           cartCanteenId: null,
           focusCanteenId: canteensOf(campusId)[0]?.id ?? null,
         })),
-      signOut: () => set({ user: null, cart: [], cartCanteenId: null, here: null }),
+      signOut: () => withRemoteResult(() => set({
+        user: null, orderKey: null, cart: [], cartCanteenId: null, here: null,
+        ...(LIVE && !useSync.getState().staff && { orders: [] }),
+      })),
       setHere: (here) => set({ here }),
       setFocus: (focusCanteenId) => set({ focusCanteenId }),
 
@@ -164,31 +179,36 @@ export const useApp = create<AppState>()(
       },
       clearCart: () => set({ cart: [], cartCanteenId: null }),
 
-      placeOrder: (slotStart, pay, serving) => {
+      placeOrder: async (slotStart, pay, serving) => {
         const s = get()
         const u = s.user
         const canteenId = s.cartCanteenId
         if (!u) return { ok: false, error: 'Please sign in first.' }
         if (!s.cart.length || !canteenId) return { ok: false, error: 'Your cart is empty.' }
-        if (slotLoad(s.orders, canteenId, slotStart) >= opsOf(s.ops, canteenId).slotCap)
-          return { ok: false, error: 'That slot just filled up. Pick the next one.' }
+        if (!LIVE) {
+          const canteen = canteenById(canteenId)
+          if (!canteen || !isPickupSlot(canteen, slotStart, now(), s.settings.leadMin, s.settings.slotMinutes))
+            return { ok: false, error: 'That pickup time is no longer available. Choose another time.' }
+          if (slotLoad(s.orders, canteenId, slotStart) >= opsOf(s.ops, canteenId).slotCap)
+            return { ok: false, error: 'That slot just filled up. Pick the next one.' }
+        }
         const lines = s.cart.map((c) => {
           const m = s.menu.find((x) => x.id === c.itemId)!
           return { itemId: m.id, dishId: m.dishId, name: m.name, qty: c.qty, price: m.price }
         })
         for (const l of lines) {
           const m = s.menu.find((x) => x.id === l.itemId)!
-          if (m.stock < l.qty) return { ok: false, error: `${m.name} just sold out. Only ${m.stock} left.` }
+          if (!LIVE && m.stock < l.qty) return { ok: false, error: `${m.name} just sold out. Only ${m.stock} left.` }
         }
         const total = lines.reduce((a, l) => a + l.qty * l.price, 0)
         if (pay === 'wallet' && u.wallet < total) return { ok: false, error: 'Not enough campus wallet balance.' }
-        const order: Order = {
-          id: uid(),
-          token: newToken(new Set(s.orders.map((o) => o.token))),
+        let order: Order = {
+          id: LIVE ? requestId(u.id, { canteenId, slotStart, pay, serving, cart: s.cart }) : uid(),
+          token: LIVE ? '' : newToken(new Set(s.orders.map((o) => o.token))),
           canteenId,
           userId: u.id,
           userName: u.name,
-          regNo: u.regNo,
+          regNo: LIVE ? '' : u.regNo,
           lines,
           total,
           slotStart,
@@ -197,28 +217,39 @@ export const useApp = create<AppState>()(
           status: 'placed',
           createdAt: now(),
         }
-        set({
-          orders: [...s.orders, order],
+        if (LIVE) {
+          if (!s.orderKey) return { ok: false, error: 'Please start a new demo profile.' }
+          const result = await remote.placeOrder(s.orderKey, order)
+          if (typeof result === 'string') return { ok: false, error: result }
+          order = result
+          completeRequest(u.id)
+        }
+        const cur = get()
+        withRemoteResult(() => set({
+          orders: [...cur.orders.filter((o) => o.id !== order.id), order],
           cart: [],
           cartCanteenId: null,
           focusCanteenId: canteenId,
-          menu: s.menu.map((m) => {
-            const l = lines.find((x) => x.itemId === m.id)
-            return l ? { ...m, stock: m.stock - l.qty } : m
-          }),
-          user: pay === 'wallet' ? { ...u, wallet: u.wallet - total } : u,
-        })
+          menu: LIVE
+            ? cur.menu
+            : cur.menu.map((m) => {
+                const l = lines.find((x) => x.itemId === m.id)
+                return l ? { ...m, stock: m.stock - l.qty } : m
+              }),
+          ...(pay === 'wallet' && cur.user?.id === u.id && { user: { ...cur.user, wallet: cur.user.wallet - order.total } }),
+        }))
         return { ok: true, order }
       },
 
-      cancelOrder: (orderId) => {
+      cancelOrder: async (orderId) => {
         const s = get()
         const o = s.orders.find((x) => x.id === orderId)
         if (!o || o.userId !== s.user?.id) return { ok: false, error: 'Order not found.' }
-        return applyCancel(s, o, set)
+        return LIVE ? cancelShared(o, get, set) : applyCancel(s, o, set)
       },
 
-      simulateCancel: (canteenId) => {
+      simulateCancel: async (canteenId) => {
+        if (LIVE && !useSync.getState().staff) return { ok: false, error: 'Staff sign-in required.' }
         let s = get()
         const pick = () => {
           const pool = get().orders.filter((o) => o.canteenId === canteenId && o.simulated && canCancel(o, now(), get().ops, get().settings))
@@ -231,10 +262,10 @@ export const useApp = create<AppState>()(
         }
         if (!o) return { ok: false, error: 'No open slots to simulate with.' }
         s = get()
-        return applyCancel(s, o, set)
+        return LIVE ? cancelShared(o, get, set) : applyCancel(s, o, set)
       },
 
-      claimDeal: (dealId, qty, pay) => {
+      claimDeal: async (dealId, qty, pay) => {
         const s = get()
         const u = s.user
         const t = now()
@@ -245,13 +276,13 @@ export const useApp = create<AppState>()(
         if (qty < 1 || qty > d.left) return { ok: false, error: `Only ${d.left} left. Someone was faster.` }
         const total = qty * d.dealPrice
         if (pay === 'wallet' && u.wallet < total) return { ok: false, error: 'Not enough campus wallet balance.' }
-        const order: Order = {
-          id: uid(),
-          token: newToken(new Set(s.orders.map((o) => o.token))),
+        let order: Order = {
+          id: LIVE ? requestId(u.id, { dealId, qty, pay }) : uid(),
+          token: LIVE ? '' : newToken(new Set(s.orders.map((o) => o.token))),
           canteenId: d.canteenId,
           userId: u.id,
           userName: u.name,
-          regNo: u.regNo,
+          regNo: LIVE ? '' : u.regNo,
           lines: [{ itemId: d.itemId, dishId: d.dishId, name: d.name, qty, price: d.dealPrice }],
           total,
           slotStart: d.slotStart,
@@ -263,17 +294,24 @@ export const useApp = create<AppState>()(
           ...(d.stage === 'ready' && { readyAt: d.readyAt ?? t, shelf: d.shelf }),
           dealId: d.id,
         }
+        const claim = { orderId: order.id, userId: u.id, userName: u.name, qty, at: t }
         const left = d.left - qty
-        set({
-          orders: [...s.orders, order],
-          deals: s.deals.map((x) =>
-            x.id === d.id
-              ? { ...x, left, status: left ? 'live' : 'sold', claims: [...x.claims, { orderId: order.id, userId: u.id, userName: u.name, qty, at: t }] }
-              : x,
-          ),
-          user: pay === 'wallet' ? { ...u, wallet: u.wallet - total } : u,
+        let next: Deal = { ...d, left, status: left ? 'live' : 'sold', claims: [...d.claims, claim] }
+        if (LIVE) {
+          if (!s.orderKey) return { ok: false, error: 'Please start a new demo profile.' }
+          const result = await remote.claimDeal(s.orderKey, d.id, qty, order)
+          if (typeof result === 'string') return { ok: false, error: result }
+          order = result.order
+          next = result.deal
+          completeRequest(u.id)
+        }
+        const cur = get()
+        withRemoteResult(() => set({
+          orders: [...cur.orders.filter((o) => o.id !== order.id), order],
+          deals: cur.deals.map((x) => (x.id === d.id ? next : x)),
+          ...(pay === 'wallet' && cur.user?.id === u.id && { user: { ...cur.user, wallet: cur.user.wallet - order.total } }),
           focusCanteenId: d.canteenId,
-        })
+        }))
         return { ok: true, order }
       },
 
@@ -300,7 +338,9 @@ export const useApp = create<AppState>()(
       collect: (orderId, handoverMs) =>
         set((s) => ({ orders: s.orders.map((o) => (o.id === orderId ? { ...o, status: 'collected', collectedAt: now(), handoverMs } : o)) })),
 
-      setStock: (itemId, stock) => set((s) => ({ menu: s.menu.map((m) => (m.id === itemId ? { ...m, stock: Math.max(0, stock) } : m)) })),
+      setStock: (itemId, stock) =>
+        set((s) => ({ menu: s.menu.map((m) => (m.id === itemId ? { ...m, stock: Math.max(0, stock) } : m)) })),
+
       setOps: (canteenId, patch) => set((s) => ({ ops: { ...s.ops, [canteenId]: { ...opsOf(s.ops, canteenId), ...patch } } })),
       setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
       setClock: (demoMs) => set({ clockOffset: demoMs === null ? 0 : demoMs - Date.now() }),
@@ -404,14 +444,35 @@ export const useApp = create<AppState>()(
 
       dismissInstall: () => set({ installDismissed: true }),
 
-      resetDemo: () => {
-        const { user, focusCanteenId } = get()
-        set({ ...freshState(), user: user ? { ...user, wallet: 500 } : null, focusCanteenId })
+      resetDemo: async () => {
+        if (LIVE) {
+          const error = await remote.staffSave([], true)
+          if (error) {
+            toast('Could not reset demo', error, 'bad')
+            return false
+          }
+        }
+        const { user, focusCanteenId, orderKey } = get()
+        withRemoteResult(() => set({ ...freshState(), user: user ? { ...user, wallet: 500 } : null, focusCanteenId, orderKey }))
+        return true
       },
     }),
     {
       name: STORE_KEY,
       version: 3,
+      // Shared records come from the server. Persist only this profile's token
+      // and order history so the pickup screen can still open offline.
+      partialize: (s) => LIVE ? {
+        user: s.user,
+        orderKey: s.orderKey,
+        cart: s.cart,
+        cartCanteenId: s.cartCanteenId,
+        focusCanteenId: s.focusCanteenId,
+        here: s.here,
+        installDismissed: s.installDismissed,
+        settings: { ...SEED_SETTINGS, sound: s.settings.sound, highContrast: s.settings.highContrast },
+        orders: s.orders.filter((o) => o.userId === s.user?.id),
+      } as AppState : s,
       // v3: the clock follows real time by default (earlier versions started at 12:38).
       migrate: (state, version) => (version < 3 ? { ...(state as object), clockOffset: 0 } : state) as AppState,
     },
@@ -423,6 +484,37 @@ function byMenu(menu: MenuItem[]) {
 }
 
 type Setter = (partial: Partial<AppState>) => void
+
+// Reuse the ID when the student retries the same checkout after a lost reply.
+const attempts = new Map<string, { signature: string; id: string }>()
+function requestId(userId: string, details: object) {
+  const signature = JSON.stringify(details)
+  const prior = attempts.get(userId)
+  if (prior?.signature === signature) return prior.id
+  const id = uid()
+  attempts.set(userId, { signature, id })
+  return id
+}
+
+function completeRequest(userId: string) {
+  attempts.delete(userId)
+}
+
+async function cancelShared(o: Order, get: () => AppState, set: Setter): Promise<CancelResult> {
+  if (o.simulated) await waitForStaffWrites()
+  const result = await remote.cancelOrder(get().orderKey, o.id)
+  if (typeof result === 'string') return { ok: false, error: result }
+  const s = get()
+  const wasCancelled = s.orders.find((x) => x.id === o.id)?.status === 'cancelled'
+  const credit = !wasCancelled && o.userId === s.user?.id && o.payMethod === 'wallet'
+  const ids = new Set(result.deals.map((d) => d.id))
+  withRemoteResult(() => set({
+    orders: s.orders.map((x) => x.id === o.id ? result.order : x),
+    deals: [...s.deals.filter((d) => !ids.has(d.id)), ...result.deals],
+    ...(credit && s.user && { user: { ...s.user, wallet: s.user.wallet + result.refund } }),
+  }))
+  return { ok: true, refund: result.refund, deals: result.deals }
+}
 
 /** Shared by the student's cancel button and the demo's simulated cancellations. */
 function applyCancel(s: AppState, o: Order, set: Setter): CancelResult {
@@ -492,9 +584,24 @@ export function now(): number {
   return Date.now() + useApp.getState().clockOffset
 }
 
-// Cross-tab / iframe sync: other documents write → we re-read.
+// Local mode shares the whole store across tabs. In shared mode the server
+// owns orders and only the on-device student profile needs cross-tab updates.
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
-    if (e.key === STORE_KEY) useApp.persist.rehydrate()
+    if (e.key !== STORE_KEY) return
+    if (!LIVE) {
+      void useApp.persist.rehydrate()
+      return
+    }
+    if (!e.newValue) return
+    const { user, orderKey } = JSON.parse(e.newValue).state as Pick<AppState, 'user' | 'orderKey'>
+    const current = useApp.getState()
+    if (current.orderKey !== orderKey || JSON.stringify(current.user) !== JSON.stringify(user)) {
+      withRemoteResult(() => useApp.setState({
+        user,
+        orderKey,
+        ...(orderKey !== current.orderKey && !useSync.getState().staff && { orders: [], cart: [], cartCanteenId: null }),
+      }))
+    }
   })
 }

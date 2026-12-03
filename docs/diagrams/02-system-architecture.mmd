@@ -1,0 +1,17 @@
+flowchart TB
+  subgraph PWA["React 19 · Vite 8 · Vercel"]
+    direction LR
+    S["Student PWA"]
+    K["Staff kitchen and counter"]
+    P["Presenter /stage"]
+    STORE["Zustand store and sync"]
+    S --> STORE
+    K --> STORE
+    P --> STORE
+  end
+  STORE --> B[("Browser storage<br/>Profile, cart, wallet and cached orders")]
+  STORE <-->|"Writes and snapshots · about every 2 s"| RPC["Supabase Data API · SQL functions"]
+  K --> AUTH["Supabase Auth · staff sign-in"]
+  P --> AUTH
+  AUTH -->|"Staff session and role"| RPC
+  RPC <--> DB[("PostgreSQL<br/>Orders, deals, stock, menu and operating hours")]

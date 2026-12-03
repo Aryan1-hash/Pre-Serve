@@ -29,7 +29,7 @@ export default function Me() {
         <div className="min-w-0">
           <h1 className="truncate font-display text-2xl font-extrabold">{user.name}</h1>
           <p className="text-sm text-muted">
-            Reg. no. {user.regNo} · {user.dept}
+            {user.regNo ? `Reg. no. ${user.regNo} · ${user.dept}` : 'Class demo profile'}
           </p>
         </div>
       </div>

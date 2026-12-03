@@ -2,7 +2,7 @@
 
 A proof-of-concept PWA for pre-ordering campus canteen food into 5-minute pickup slots that match your break timetable.
 
-**There's no backend.** Orders, stock, other students, the kitchen and the clock are all simulated in the browser (localStorage) so the whole system can be demoed on a single phone or laptop.
+PreServe supports a **shared class demo** backed by Supabase and a **local demo** that runs in one browser with localStorage. Payments are simulated in both modes.
 
 ## Run
 
@@ -13,18 +13,33 @@ npm run build      # typecheck + production build to dist/
 npm run preview    # serve the build (service worker active)
 ```
 
+## Set up the shared class demo
+
+1. Create a dedicated Supabase project and run [the schema](supabase/schema.sql) in its SQL Editor.
+2. Under **Authentication → Users**, create and confirm an email/password account for the presenter. In the SQL Editor, grant that user the kitchen role using their user UUID:
+
+   ```sql
+   update auth.users
+   set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"preserve_staff": true}'::jsonb
+   where id = 'YOUR_STAFF_USER_UUID';
+   ```
+
+   If the presenter already signed in, sign out and back in to pick up the role.
+3. Copy [the environment template](.env.example) to `.env.local` and fill in the Supabase URL and **publishable** key from the Connect dialog. Restart Vite. Leave both values unset to use local mode.
+4. On the laptop, open `/stage`, sign in with the staff account and select the canteen. Use **Lunch demo** to set the demo clock to 12:38 PM IST. Open the kitchen panel’s **Settings** tab to set that canteen’s capacity per 5-minute slot. On a separate phone, open the student link, select the same campus and canteen, enter a display name and place an order. The kitchen refreshes automatically every two seconds. Use the kitchen queue to advance the order and watch the status update on the phone.
+
+Student profiles and demo wallet balances stay on the device. A student can see their own orders on that browser, and signed-in staff can see the named orders for the class. Reset the shared demo from the staff controls after the session.
+
 ## Deploy to Vercel
 
-Push the repo and import it on Vercel. The `vercel.json` sets the framework, the SPA rewrites and the cache headers. Nothing else is needed: no env vars, no server.
-
-The camera QR scanner needs HTTPS, which Vercel gives you.
+Import the repo on Vercel and set the same two environment variables on the target environment if you want the shared demo. For a local-only demo leave the variables unset. The `vercel.json` sets the Vite build, route rewrites and cache headers. Vercel's HTTPS enables the camera QR scanner. Open `/stage` on the deployed app for the presenter view and share the root URL with students.
 
 ## How it works
 
-1. **Onboarding:** pick your **campus** (multi-college), then enter your name, **registration number** and department.
+1. **Onboarding:** pick your **campus** (multi-college), then enter a display name for the shared demo. The local demo also asks for a registration number and department.
 2. **Home:** tell it which block your class is in right now (rooms change day to day). Every canteen across the campus blocks is listed and sorted by walking time, each with its open hours, live load and next free pickup slot. Search finds canteens or dishes.
 3. **Canteen:** each canteen has its own menu, prices, stock and kitchen. Each order comes from one canteen; adding items from another canteen asks before starting a new cart.
-4. **Checkout:** choose "Coming from" (block) and "Free at" (now, or when your class ends). It works out when you'll arrive and recommends a 5-minute slot that still has room.
+4. **Checkout:** choose "Coming from" (block) and "Free at" (now, or when your class ends). It works out when you'll arrive and recommends a 5-minute slot that still has room. **Choose a custom time** shows every remaining slot for the selected hour that day. LPU canteens run from 8:00 AM to 8:00 PM IST, with the final pickup slot starting at 7:55 PM.
 5. **Cancel and flash deals:** cancelling an order refunds **50%** (instantly to the wallet, or to UPI). Each cancelled item is then flashed on every student's home screen at **50% off** until the original pickup window closes. The first student to pay gets it, and picks it up in the same slot, or from the same shelf if it's already ready. Flash-deal purchases are final sale. Anything unclaimed expires and shows as unsold on the kitchen screen.
 
 ## Screens
@@ -59,7 +74,9 @@ The camera QR scanner needs HTTPS, which Vercel gives you.
 ## Code map
 
 ```
-src/lib/store.ts   ← the mock "backend": every action = a future API call
+src/lib/store.ts   ← student and kitchen actions, local demo and cached profile
+src/lib/backend.ts ← Supabase connection and database calls
+src/lib/sync.ts    ← shared snapshots and kitchen updates
 src/lib/time.ts    ← canteen hours → 5-min slots, demo clock
 src/lib/seed.ts    ← campuses, blocks, canteens, dish catalog, walk times
 src/lib/canteen.ts ← live canteen status (open, load, next slot, walk)
@@ -68,7 +85,7 @@ src/routes/staff   ← kitchen + counter (per canteen)
 src/routes/Stage   ← presenter split view
 ```
 
-Cross-tab sync uses the `storage` event. One tab runs the simulated kitchen, chosen via Web Locks, so split screens don't double-advance orders.
+Local cross-tab sync uses the `storage` event. In shared mode only the presenter runs the simulated kitchen. Web Locks select one tab per browser to run the timer, and database checks reject stale edits from another staff device.
 
 ## Production stack (later)
 

@@ -1,0 +1,17 @@
+sequenceDiagram
+  participant S as Original student
+  participant DB as Supabase / PostgreSQL
+  participant B as Another student
+  participant K as Kitchen
+  S->>DB: Cancel eligible order
+  Note over DB: Lock transaction and verify order owner
+  DB-->>S: Record 50% demo refund
+  DB-->>B: Show 50%-off offer for the same item and slot
+  alt Offer is valid and quantity remains
+    B->>DB: Claim the offer
+    Note over DB: Claims are serialized. First successful request gets its quantity.
+    DB-->>B: New order and token, same slot and shelf if assigned
+    DB-->>K: Show replacement order
+  else Offer expires with quantity remaining
+    DB-->>K: Count remaining units as unsold
+  end

@@ -99,25 +99,25 @@ const CANTEEN_SPECS: (Canteen & { menu: MenuSpec[] })[] = [
   {
     id: 'lpu-25', kind: 'Canteen', pickupPoint: 'Counter 1 & 2', readyIn: [8, 12], campusId: 'lpu', blockId: '25', name: 'Block 25 Canteen',
     tagline: 'Thalis and Punjabi classics for the North Academic blocks', tags: ['North Indian', 'Meals'],
-    cover: 'thali', opens: '08:00', closes: '19:00', rating: 4.3,
+    cover: 'thali', opens: '08:00', closes: '20:00', rating: 4.3,
     menu: [['thali', 80, 30, true], ['rajma-chawal', 60, 25, true], ['chole-bhature', 70, 20], ['aloo-paratha', 45, 25], ['samosa', 15, 50, true], ['chai', 10, 150], ['lassi', 30, 4]],
   },
   {
     id: 'lpu-26', kind: 'CC', pickupPoint: 'Counter A & B', readyIn: [10, 15], campusId: 'lpu', blockId: '26', name: 'Block 26 Food Hub',
     tagline: 'Rolls, momos and noodles near the Innovation centre', tags: ['Fast food', 'Chinese'],
-    cover: 'momos', opens: '09:00', closes: '20:00', rating: 4.2,
+    cover: 'momos', opens: '08:00', closes: '20:00', rating: 4.2,
     menu: [['momos', 60, 30, true], ['chowmein', 70, 25, true], ['kathi-roll', 70, 20], ['sandwich', 50, 25], ['pav-bhaji', 70, 18], ['cold-coffee', 50, 30], ['shikanji', 20, 40]],
   },
   {
     id: 'lpu-27', kind: 'Café', pickupPoint: 'Express Pickup Counter 2', readyIn: [10, 14], campusId: 'lpu', blockId: '27', name: 'Block 27 Cafeteria',
     tagline: 'Coffee, quick snacks and something sweet', tags: ['Café', 'Snacks'],
-    cover: 'cold-coffee', opens: '08:30', closes: '18:00', rating: 4.4,
+    cover: 'cold-coffee', opens: '08:00', closes: '20:00', rating: 4.4,
     menu: [['cold-coffee', 60, 30, true], ['filter-coffee', 25, 60], ['sandwich', 55, 20, true], ['vada-pav', 25, 30], ['pakora', 35, 20], ['jalebi', 30, 15], ['chai', 12, 120]],
   },
   {
     id: 'lpu-28', kind: 'CC', pickupPoint: 'Counters 1–4', readyIn: [12, 16], campusId: 'lpu', blockId: '28', name: 'Block 28 Food Court',
     tagline: 'Biryani, South Indian and tandoor for CSE & Management', tags: ['Food court', 'Biryani', 'South Indian'],
-    cover: 'biryani', opens: '10:00', closes: '21:00', rating: 4.5,
+    cover: 'biryani', opens: '08:00', closes: '20:00', rating: 4.5,
     menu: [['biryani', 130, 35, true], ['masala-dosa', 60, 25, true], ['idli', 40, 30], ['paneer-tikka', 110, 15], ['pav-bhaji', 70, 20], ['sugarcane', 30, 40], ['lassi', 35, 20]],
   },
   // Shivalik

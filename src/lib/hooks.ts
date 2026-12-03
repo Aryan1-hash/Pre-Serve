@@ -17,8 +17,9 @@ export function useNow(ms = 1000) {
  * Runs the simulated kitchen in exactly one tab/iframe (Web Locks leader election),
  * so split-screen demos don't double-advance orders.
  */
-export function useKitchenTicker() {
+export function useKitchenTicker(enabled: boolean) {
   useEffect(() => {
+    if (!enabled) return
     let stop = false
     let id: ReturnType<typeof setInterval> | undefined
     const run = () => {
@@ -27,16 +28,18 @@ export function useKitchenTicker() {
     }
     if ('locks' in navigator) {
       const ctrl = new AbortController()
+      let release: (() => void) | undefined
       navigator.locks
         .request('preserve-kitchen-ticker', { signal: ctrl.signal }, () => {
           if (stop) return
           run()
-          return new Promise<void>(() => {}) // hold the lock for the tab's lifetime
+          return new Promise<void>((resolve) => { release = resolve })
         })
         .catch(() => {})
       return () => {
         stop = true
         ctrl.abort()
+        release?.()
         clearInterval(id)
       }
     }
@@ -45,7 +48,7 @@ export function useKitchenTicker() {
       stop = true
       clearInterval(id)
     }
-  }, [])
+  }, [enabled])
 }
 
 export function useOnline() {

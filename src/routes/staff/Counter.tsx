@@ -136,7 +136,7 @@ function CounterView({ canteen }: { canteen: Canteen }) {
                         </p>
                         <p className="mt-1 font-display text-5xl font-extrabold">Shelf {order.shelf}</p>
                         <p className="mt-1 text-sm opacity-90">
-                          {order.userName} · {order.regNo}
+                          {order.userName}{order.regNo && ` · ${order.regNo}`}
                         </p>
                         <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-sm font-bold text-leaf">
                           <ServingIcon serving={order.serving ?? 'packed'} size={15} /> {SERVING_META[order.serving ?? 'packed'].label}

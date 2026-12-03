@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, ChefHat, MapPin, ScanLine, Search } from 
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { Logo } from '../../components/ui'
+import { LIVE } from '../../lib/backend'
 import { CAMPUSES, canteensOf, DEMO_USER, DEPARTMENTS } from '../../lib/seed'
 import { useApp } from '../../lib/store'
 
@@ -192,13 +193,13 @@ function ProfileForm({ campusId }: { campusId: string }) {
   const onboard = useApp((s) => s.onboard)
   const nav = useNavigate()
   const [f, setF] = useState({ name: '', regNo: '', dept: 'CSE' })
-  const valid = f.name.trim().length > 1 && f.regNo.trim().length > 3
+  const valid = f.name.trim().length > 1 && (LIVE || f.regNo.trim().length > 3)
   const campus = CAMPUSES.find((c) => c.id === campusId)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!valid) return
-    onboard({ ...f, name: f.name.trim(), regNo: f.regNo.trim().toUpperCase(), campusId })
+    onboard({ ...f, name: f.name.trim(), regNo: LIVE ? '' : f.regNo.trim().toUpperCase(), campusId })
     nav('/', { replace: true })
   }
 
@@ -208,13 +209,13 @@ function ProfileForm({ campusId }: { campusId: string }) {
       <p className="mt-1 flex items-center gap-1 text-sm font-medium text-ink">
         <MapPin size={13} className="text-indigo" /> {campus?.name}
       </p>
-      <p className="mt-1 text-xs text-muted">The real app would use your college Google login. For the demo, type anything.</p>
+      <p className="mt-1 text-xs text-muted">{LIVE ? 'Use a name you want the kitchen to see on your order.' : 'Enter a demo name and registration number.'}</p>
 
       <div className="mt-6 space-y-4">
         <Field label="Your name">
-          <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Aarav Sharma" aria-label="Your name" autoComplete="name" className="input" />
+          <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Aarav Sharma" aria-label="Your name" autoComplete="name" maxLength={60} className="input" />
         </Field>
-        <Field label="Registration number">
+        {!LIVE && <Field label="Registration number">
           <input
             value={f.regNo}
             onChange={(e) => setF({ ...f, regNo: e.target.value })}
@@ -223,8 +224,8 @@ function ProfileForm({ campusId }: { campusId: string }) {
             autoCapitalize="characters"
             className="input uppercase"
           />
-        </Field>
-        <Field label="Department">
+        </Field>}
+        {!LIVE && <Field label="Department">
           <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
             {DEPARTMENTS.map((d) => (
               <Chip key={d} on={f.dept === d} onClick={() => setF({ ...f, dept: d })}>
@@ -232,7 +233,7 @@ function ProfileForm({ campusId }: { campusId: string }) {
               </Chip>
             ))}
           </div>
-        </Field>
+        </Field>}
       </div>
 
       <div className="mt-auto space-y-2 pt-8">

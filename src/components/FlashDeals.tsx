@@ -194,8 +194,8 @@ function ClaimDeal({
   const buy = () => {
     setBusy(true);
     setTimeout(
-      () => {
-        const r = claimDeal(d.id, q, pay);
+      async () => {
+        const r = await claimDeal(d.id, q, pay);
         setBusy(false);
         if (!r.ok) return toast("Missed it", r.error, "bad");
         onDone();

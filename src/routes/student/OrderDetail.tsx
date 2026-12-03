@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import { AlarmClock, ArrowLeft, Check, MapPin, ChefHat, Flame, PackageCheck, Receipt, SunMedium, Undo2, Zap } from 'lucide-react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { KindBadge, QrCode, SERVING_META, ServingIcon, ServingTag, Sheet, StatusPill } from '../../components/ui'
+import { useSync } from '../../lib/backend'
 import { useNow } from '../../lib/hooks'
 import { blockOf, canteenById, dishPhoto, MINUTES_SAVED_PER_ORDER } from '../../lib/seed'
 import { canCancel, collectByOf, DEAL_DISCOUNT, etaOf, NO_SHOW_MIN, opsOf, REFUND_RATE, useApp, WARM_MIN } from '../../lib/store'
@@ -13,13 +14,16 @@ import { inr, toast } from '../../lib/ui'
 export default function OrderDetail() {
   const { id } = useParams()
   const nav = useNavigate()
-  const o = useApp((s) => s.orders.find((x) => x.id === id))
+  const o = useApp((s) => s.orders.find((x) => x.id === id && x.userId === s.user?.id))
+  const syncState = useSync((s) => s.state)
   const settings = useApp((s) => s.settings)
   const allOps = useApp((s) => s.ops)
   const deals = useApp((s) => s.deals)
   const cancelOrder = useApp((s) => s.cancelOrder)
   const [asking, setAsking] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   const t = useNow()
+  if (!o && syncState === 'connecting') return <p className="p-5 text-sm text-muted">Loading your order…</p>
   if (!o) return <Navigate to="/orders" replace />
 
   const ops = opsOf(allOps, o.canteenId)
@@ -244,15 +248,18 @@ export default function OrderDetail() {
             Keep order
           </button>
           <button
-            onClick={() => {
-              const r = cancelOrder(o.id)
-              setAsking(false)
+            disabled={cancelling}
+            onClick={async () => {
+              setCancelling(true)
+              const r = await cancelOrder(o.id)
+              setCancelling(false)
               if (!r.ok) return toast("Couldn't cancel", r.error, 'bad')
+              setAsking(false)
               toast(`${inr(r.refund)} refunded`, `${r.deals.length} item${r.deals.length > 1 ? 's' : ''} now flashed at 50% off for other students.`, 'ok')
             }}
             className="tap rounded-2xl bg-chili py-3 font-semibold text-white"
           >
-            Cancel & refund
+            {cancelling ? 'Cancelling…' : 'Cancel & refund'}
           </button>
         </div>
       </Sheet>

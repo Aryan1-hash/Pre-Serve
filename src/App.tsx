@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, Outlet, RouterProvider, ScrollRestoratio
 import { DemoPanel } from './components/DemoPanel'
 import { OfflineBanner } from './components/OfflineBanner'
 import { Toaster } from './components/Toaster'
+import { LIVE, useSync } from './lib/backend'
 import { inIframe, useKitchenTicker } from './lib/hooks'
 import { useApp } from './lib/store'
 import StudentLayout from './routes/student/StudentLayout'
@@ -12,6 +13,7 @@ import Orders from './routes/student/Orders'
 import OrderDetail from './routes/student/OrderDetail'
 import Me from './routes/student/Me'
 import Welcome from './routes/student/Welcome'
+import StaffGate from './routes/staff/StaffGate'
 import CanteenPage from './routes/student/CanteenPage'
 
 const Kitchen = lazy(() => import('./routes/staff/Kitchen'))
@@ -19,7 +21,8 @@ const Counter = lazy(() => import('./routes/staff/Counter'))
 const Stage = lazy(() => import('./routes/Stage'))
 
 function Root() {
-  useKitchenTicker()
+  const { staff, state } = useSync()
+  useKitchenTicker(!LIVE || (staff && state === 'live'))
   return (
     <>
       <ScrollRestoration />
@@ -28,7 +31,7 @@ function Root() {
         <Outlet />
       </Suspense>
       <Toaster />
-      {!inIframe && <DemoPanel />}
+      {!inIframe && (!LIVE || staff) && <DemoPanel />}
     </>
   )
 }
@@ -54,9 +57,14 @@ const router = createBrowserRouter([
           { path: '/me', element: <Me /> },
         ],
       },
-      { path: '/kitchen/:canteenId?', element: <Kitchen /> },
-      { path: '/counter/:canteenId?', element: <Counter /> },
-      { path: '/stage', element: <Stage /> },
+      {
+        element: <StaffGate />,
+        children: [
+          { path: '/kitchen/:canteenId?', element: <Kitchen /> },
+          { path: '/counter/:canteenId?', element: <Counter /> },
+          { path: '/stage', element: <Stage /> },
+        ],
+      },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
