@@ -1,6 +1,7 @@
 import { AlarmClock, ChevronRight, Clock3, Download, Footprints, MapPin, Search, Star, X } from 'lucide-react'
 import { Link } from 'react-router'
 import { useMemo, useState } from 'react'
+import { AskAI } from '../../components/AskAI'
 import { FlashDeals } from '../../components/FlashDeals'
 import { ScrollRow } from '../../components/ScrollRow'
 import { KindBadge, StatusPill } from '../../components/ui'
@@ -94,6 +95,8 @@ export default function Home() {
         })}
         <InstallBanner />
       </div>
+
+      <AskAI />
 
       <FlashDeals />
 

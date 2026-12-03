@@ -1,11 +1,32 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+/** Serves /api/ask during `npm run dev` (Vercel runs api/ask.ts in production). */
+function geminiDevApi(): Plugin {
+  return {
+    name: 'gemini-dev-api',
+    configureServer(server) {
+      const env = loadEnv(server.config.mode, process.cwd(), '')
+      server.middlewares.use('/api/ask', async (req, res) => {
+        let raw = ''
+        for await (const chunk of req) raw += chunk
+        const { askGemini } = await server.ssrLoadModule('/api/_gemini.ts')
+        if (env.GEMINI_MODEL) process.env.GEMINI_MODEL = env.GEMINI_MODEL
+        const r = await askGemini(raw ? JSON.parse(raw) : {}, env.GEMINI_API_KEY)
+        res.statusCode = r.status
+        res.setHeader('content-type', 'application/json')
+        res.end(JSON.stringify(r.json))
+      })
+    },
+  }
+}
+
 export default defineConfig({
   build: { chunkSizeWarningLimit: 700 },
   plugins: [
+    geminiDevApi(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -42,6 +63,7 @@ export default defineConfig({
         // Only precache Latin font subsets; others load on demand.
         globIgnores: ['**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
       },
     }),

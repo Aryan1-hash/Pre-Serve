@@ -19,6 +19,14 @@ On a large campus like LPU, students get a short break between classes, and most
 
 PreServe lets students **pre-order and pay** from their phone into a **5-minute pickup slot** that fits their walk from class. Each canteen caps how many orders it accepts per slot, so the kitchen gets a steady, predictable queue instead of a rush. When the food is ready it goes on a numbered shelf, the student gets notified, and pickup is a **10-second QR scan**. If a student cancels, they get 50% back and the food is offered to other students at **50% off**, so it isn't wasted.
 
+## Gemini AI meal finder
+
+Students type what they're craving ("something spicy under ₹80, ready in 10 min") on the home screen. PreServe sends **Google Gemini** the live menu of every canteen that's open right now (prices, stock, prep time, veg, walking time from their block), and Gemini returns 1–3 real dishes with a one-line reason. Tapping a pick opens that canteen to order.
+
+- Server-side call, key never reaches the browser: [`api/ask.ts`](api/ask.ts) (Vercel function) and [`api/_gemini.ts`](api/_gemini.ts), with structured JSON output and automatic fallback across Gemini Flash models.
+- Picks are validated against the live menu, so Gemini can't invent dishes or prices.
+- Set `GEMINI_API_KEY` in `.env.local` (dev) or Vercel env vars.
+
 ## Student interface
 
 ![Student home, canteen menu and pickup-time selection](docs/screenshots/preserve-student-ui-three-screens.png)
