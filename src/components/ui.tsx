@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Minus, Plus, X } from 'lucide-react'
+import { Minus, Plus, ShoppingBag, UtensilsCrossed, X } from 'lucide-react'
 import QRCode from 'qrcode'
 import { useEffect, useState, type ReactNode } from 'react'
 import { dishPhoto } from '../lib/seed'
-import type { CanteenKind, OrderStatus } from '../lib/types'
+import type { CanteenKind, OrderStatus, Serving } from '../lib/types'
 
 export function Logo({ size = 32, withText = true, light = false }: { size?: number; withText?: boolean; light?: boolean }) {
   return (
@@ -27,6 +27,28 @@ const KIND_STYLE: Record<CanteenKind, string> = {
 /** Outlet type tag: CC, Canteen or Café. */
 export function KindBadge({ kind, className = '' }: { kind: CanteenKind; className?: string }) {
   return <span className={`inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide uppercase ${KIND_STYLE[kind]} ${className}`}>{kind}</span>
+}
+
+export const SERVING_META: Record<Serving, { label: string; short: string; hint: string }> = {
+  packed: { label: 'Packed to go', short: 'To go', hint: 'Sealed box. Carry it back to class' },
+  'dine-in': { label: 'Dine-in tray', short: 'Dine-in', hint: 'Served on a tray. Eat at the canteen' },
+}
+
+export function ServingIcon({ serving, size = 14 }: { serving: Serving; size?: number }) {
+  return serving === 'packed' ? <ShoppingBag size={size} /> : <UtensilsCrossed size={size} />
+}
+
+/** Small tag for staff screens and order pages. */
+export function ServingTag({ serving = 'packed', className = '' }: { serving?: Serving; className?: string }) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide uppercase ${
+        serving === 'packed' ? 'bg-turmeric-50 text-[#7a5200] ring-1 ring-turmeric/60' : 'bg-leaf-50 text-leaf ring-1 ring-leaf/40'
+      } ${className}`}
+    >
+      <ServingIcon serving={serving} size={11} /> {SERVING_META[serving].short}
+    </span>
+  )
 }
 
 export function VegDot({ veg }: { veg: boolean }) {

@@ -7,7 +7,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { canteenById, canteensOf, MOCK_NAMES, SEED_SETTINGS, seedMenu, seedOps } from './seed'
 import { ceilTo, MIN, slotsFor, todayAt } from './time'
-import type { CanteenOps, CartLine, MenuItem, Order, OrderStatus, PayMethod, Settings, User } from './types'
+import type { CanteenOps, CartLine, MenuItem, Order, OrderStatus, PayMethod, Serving, Settings, User } from './types'
 
 const STORE_KEY = 'preserve-v2'
 const SHELVES = ['A', 'B', 'C', 'D', 'E'].flatMap((r) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${r}${n}`))
@@ -74,7 +74,7 @@ interface AppState {
   addToCart: (itemId: string, delta: number) => boolean
   replaceCartWith: (itemId: string) => void
   clearCart: () => void
-  placeOrder: (slotStart: number, pay: PayMethod) => PlaceResult
+  placeOrder: (slotStart: number, pay: PayMethod, serving: Serving) => PlaceResult
   setStatus: (orderId: string, status: OrderStatus) => void
   advance: (orderId: string) => void
   advanceBatch: (canteenId: string, slotStart: number, from: OrderStatus) => void
@@ -140,7 +140,7 @@ export const useApp = create<AppState>()(
       },
       clearCart: () => set({ cart: [], cartCanteenId: null }),
 
-      placeOrder: (slotStart, pay) => {
+      placeOrder: (slotStart, pay, serving) => {
         const s = get()
         const u = s.user
         const canteenId = s.cartCanteenId
@@ -169,6 +169,7 @@ export const useApp = create<AppState>()(
           total,
           slotStart,
           payMethod: pay,
+          serving,
           status: 'placed',
           createdAt: now(),
         }
@@ -294,6 +295,7 @@ export const useApp = create<AppState>()(
             total: lines.reduce((a, l) => a + l.qty * l.price, 0),
             slotStart: slots[idx],
             payMethod: Math.random() < 0.6 ? 'upi' : 'wallet',
+            serving: Math.random() < 0.7 ? 'packed' : 'dine-in',
             status: 'placed',
             createdAt: t - Math.floor(Math.random() * 8 * MIN),
             simulated: true,

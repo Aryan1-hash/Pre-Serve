@@ -77,6 +77,9 @@ export interface OrderLine {
 
 export type PayMethod = 'wallet' | 'upi'
 
+/** How the student will eat: sealed box to carry away, or a tray at the canteen. */
+export type Serving = 'packed' | 'dine-in'
+
 export interface Order {
   id: string
   token: string
@@ -89,6 +92,8 @@ export interface Order {
   /** Start of the 5-minute pickup block (demo-clock ms). */
   slotStart: number
   payMethod: PayMethod
+  /** Missing on orders made before this option existed → treat as packed. */
+  serving?: Serving
   status: OrderStatus
   createdAt: number
   preparingAt?: number

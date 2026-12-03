@@ -1,7 +1,7 @@
 import { ArrowLeft, Contrast, Flame, Minus, PackageCheck, Plus, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
-import { Toggle } from '../../components/ui'
+import { ServingTag, Toggle } from '../../components/ui'
 import { useChange, useNow } from '../../lib/hooks'
 import { blockOf, canteenById, canteensOf, CANTEENS, dishPhoto } from '../../lib/seed'
 import { etaOf, isActive, opsOf, useApp } from '../../lib/store'
@@ -255,6 +255,7 @@ function OrderCard({ o, t, C }: { o: Order; t: number; C: Theme }) {
         <span className="font-display text-xl font-extrabold tracking-wide">{o.token}</span>
         {isNew && <span className="rounded bg-chili px-1.5 text-[10px] font-bold text-white">NEW</span>}
         {!o.simulated && <span className="rounded bg-indigo px-1.5 text-[10px] font-bold text-white">YOU</span>}
+        <ServingTag serving={o.serving} />
         <span className={`ml-auto truncate text-xs ${C.muted}`}>{o.userName}</span>
       </div>
       <ul className="my-2 space-y-1 text-[15px]">
@@ -304,8 +305,12 @@ function PrepList({ canteenId, groups, C, t }: { canteenId: string; groups: [num
             <div className="mb-2 flex items-baseline justify-between">
               <h2 className="font-display text-xl font-bold">For {fmtTime(slot)}</h2>
               <span className={`text-xs ${C.muted}`}>
-                {list.length} orders · {slot > t ? relMin(slot - t) : 'now'}
+                {list.length} order{list.length === 1 ? '' : 's'} · {slot > t ? relMin(slot - t) : 'now'}
               </span>
+            </div>
+            <div className="mb-1 flex gap-2">
+              <span className={`rounded-lg px-2 py-1 text-xs font-bold ${C.chip}`}>📦 {list.filter((o) => (o.serving ?? 'packed') === 'packed').length} to go</span>
+              <span className={`rounded-lg px-2 py-1 text-xs font-bold ${C.chip}`}>🍽️ {list.filter((o) => o.serving === 'dine-in').length} dine-in</span>
             </div>
             <ul className="divide-y divide-current/10">
               {rows.map((r) => (
@@ -318,7 +323,7 @@ function PrepList({ canteenId, groups, C, t }: { canteenId: string; groups: [num
             </ul>
             {placed > 0 && (
               <button onClick={() => advanceBatch(canteenId, slot, 'placed')} className="tap mt-3 w-full rounded-xl bg-turmeric py-2.5 text-sm font-bold text-black">
-                Start this batch ({placed} orders)
+                Start this batch ({placed} order{placed === 1 ? '' : 's'})
               </button>
             )}
           </section>

@@ -2,12 +2,12 @@ import { motion } from 'motion/react'
 import { AlarmClock, ArrowLeft, Check, Footprints, Info, Loader2, ShieldCheck, Sparkles, Wallet } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Navigate, useNavigate } from 'react-router'
-import { DishPhoto, QtyStepper, Sheet, VegDot } from '../../components/ui'
+import { DishPhoto, QtyStepper, SERVING_META, ServingIcon, Sheet, VegDot } from '../../components/ui'
 import { useNow } from '../../lib/hooks'
 import { blockOf, campusById, canteenById, walkMin } from '../../lib/seed'
 import { NO_SHOW_MIN, opsOf, slotLoad, useApp } from '../../lib/store'
 import { fmtShort, fmtTime, freeAtOptions, MIN, slotsFor } from '../../lib/time'
-import type { Order, PayMethod } from '../../lib/types'
+import type { Order, PayMethod, Serving } from '../../lib/types'
 import { inr, toast } from '../../lib/ui'
 import { Chip } from './Welcome'
 
@@ -52,6 +52,7 @@ export default function Checkout() {
 
   const [pay, setPay] = useState<PayMethod>(user.wallet >= 50 ? 'wallet' : 'upi')
   const [upiApp, setUpiApp] = useState('GPay')
+  const [serving, setServing] = useState<Serving>('packed')
 
   const lines = cart.map((c) => ({ ...c, item: menu.find((m) => m.id === c.itemId)! })).filter((l) => l.item)
   const total = lines.reduce((a, l) => a + l.qty * l.item.price, 0)
@@ -70,7 +71,7 @@ export default function Checkout() {
     setPhase('paying')
     setTimeout(
       () => {
-        const r = placeOrder(slot, pay)
+        const r = placeOrder(slot, pay, serving)
         if (!r.ok) {
           setPhase('idle')
           toast("Couldn't place order", r.error, 'bad')
@@ -197,6 +198,41 @@ export default function Checkout() {
               {fresh.join(' & ')} {fresh.length > 1 ? 'are' : 'is'} best fresh. It's held warm for 10 min, so pick a slot you'll definitely make.
             </p>
           )}
+        </section>
+
+        <section>
+          <h2 className="font-display text-lg font-bold">How will you eat?</h2>
+          <p className="mb-3 text-[13px] text-muted">The kitchen packs or plates it before it hits the shelf.</p>
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="How will you eat">
+            {(['packed', 'dine-in'] as Serving[]).map((k) => {
+              const on = serving === k
+              return (
+                <button
+                  key={k}
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setServing(k)}
+                  className={`tap relative flex flex-col items-start gap-2 rounded-2xl border-2 p-3.5 text-left transition ${
+                    on ? 'border-indigo bg-indigo-50' : 'border-line bg-paper'
+                  }`}
+                >
+                  <span className={`grid size-10 place-items-center rounded-xl ${on ? 'bg-indigo text-white' : 'bg-cream text-indigo'}`}>
+                    <ServingIcon serving={k} size={20} />
+                  </span>
+                  <span>
+                    <span className="block font-semibold">{SERVING_META[k].label}</span>
+                    <span className="block text-xs leading-snug text-muted">{SERVING_META[k].hint}</span>
+                  </span>
+                  {on && (
+                    <span className="absolute top-3 right-3 grid size-5 place-items-center rounded-full bg-indigo text-white">
+                      <Check size={12} strokeWidth={3} />
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+          {serving === 'dine-in' && <p className="mt-2 text-xs text-muted">Drop the tray at the return counter when you're done.</p>}
         </section>
 
         <section>

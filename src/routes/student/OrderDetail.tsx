@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { AlarmClock, ArrowLeft, Check, MapPin, ChefHat, Flame, PackageCheck, Receipt, SunMedium } from 'lucide-react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
-import { KindBadge, QrCode, StatusPill } from '../../components/ui'
+import { KindBadge, QrCode, SERVING_META, ServingIcon, ServingTag, StatusPill } from '../../components/ui'
 import { useNow } from '../../lib/hooks'
 import { blockOf, canteenById, dishPhoto, MINUTES_SAVED_PER_ORDER } from '../../lib/seed'
 import { etaOf, NO_SHOW_MIN, opsOf, useApp, WARM_MIN } from '../../lib/store'
@@ -55,7 +55,7 @@ export default function OrderDetail() {
             className="rounded-3xl bg-leaf p-5 text-white shadow-[0_12px_30px_-12px_rgb(47_133_90/0.6)]"
           >
             <p className="flex items-center gap-1.5 text-sm font-semibold opacity-90">
-              <PackageCheck size={16} /> Ready for pickup
+              <PackageCheck size={16} /> Ready for pickup · {SERVING_META[o.serving ?? 'packed'].label.toLowerCase()}
             </p>
             <p className="mt-1 font-display text-4xl font-extrabold">Shelf {o.shelf}</p>
             <div className="mt-3 flex items-center gap-2 text-sm">
@@ -112,9 +112,19 @@ export default function OrderDetail() {
               <QrCode value={`PRESERVE:${o.token}`} size={o.status === 'ready' ? 210 : 160} />
             </div>
             <p className="mt-3 flex items-center gap-1.5 text-center text-xs text-muted">
-              <SunMedium size={14} /> Scan at the PreServe counter. Turn your brightness up.
+              <SunMedium size={14} /> Scan at {canteen.pickupPoint}. Turn your brightness up.
             </p>
           </div>
+        )}
+
+        {(o.status === 'placed' || o.status === 'preparing' || o.status === 'ready') && (
+          <p className="flex items-center gap-2 rounded-2xl bg-paper px-4 py-3 text-[13px] ring-1 ring-line">
+            <ServingIcon serving={o.serving ?? 'packed'} size={16} />
+            <span>
+              <b>{SERVING_META[o.serving ?? 'packed'].label}.</b>{' '}
+              {(o.serving ?? 'packed') === 'packed' ? "It'll be sealed in a box, ready to carry back to class." : "It'll be plated on a tray. Grab a seat at the canteen."}
+            </span>
+          </p>
         )}
 
         {o.rerouted && (
@@ -127,7 +137,7 @@ export default function OrderDetail() {
 
         <section className="card p-4">
           <h2 className="mb-2 flex items-center gap-1.5 text-sm font-bold">
-            <Receipt size={15} /> Items
+            <Receipt size={15} /> Items <ServingTag serving={o.serving} className="ml-auto" />
           </h2>
           {o.lines.map((l) => (
             <div key={l.itemId} className="flex items-center justify-between py-1 text-sm">

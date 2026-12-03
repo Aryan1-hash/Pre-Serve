@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import { blockOf, canteenById, dishPhoto } from '../../lib/seed'
 import type { Canteen } from '../../lib/types'
 import { CanteenSwitcher, useStaffCanteen } from './Kitchen'
+import { SERVING_META, ServingIcon } from '../../components/ui'
 import { useNow } from '../../lib/hooks'
 import { etaOf, useApp } from '../../lib/store'
 import { fmtTime } from '../../lib/time'
@@ -128,6 +129,9 @@ function CounterView({ canteen }: { canteen: Canteen }) {
                         <p className="mt-1 font-display text-5xl font-extrabold">Shelf {order.shelf}</p>
                         <p className="mt-1 text-sm opacity-90">
                           {order.userName} · {order.regNo}
+                        </p>
+                        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-sm font-bold text-leaf">
+                          <ServingIcon serving={order.serving ?? 'packed'} size={15} /> {SERVING_META[order.serving ?? 'packed'].label}
                         </p>
                       </div>
                       <span className="rounded-full bg-black/20 px-3 py-1 font-display text-lg font-bold tabular-nums">
