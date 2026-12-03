@@ -1,0 +1,180 @@
+import type { ReactNode } from 'react'
+import { motion } from 'motion/react'
+import { AlarmClock, ArrowLeft, Check, ChefHat, Flame, PackageCheck, Receipt, SunMedium } from 'lucide-react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { QrCode, StatusPill } from '../../components/ui'
+import { useNow } from '../../lib/hooks'
+import { MINUTES_SAVED_PER_ORDER } from '../../lib/seed'
+import { etaOf, NO_SHOW_MIN, useApp, WARM_MIN } from '../../lib/store'
+import { fmtDur, fmtTime, MIN, relMin } from '../../lib/time'
+import type { Order, OrderStatus } from '../../lib/types'
+import { inr } from '../../lib/ui'
+
+export default function OrderDetail() {
+  const { id } = useParams()
+  const nav = useNavigate()
+  const o = useApp((s) => s.orders.find((x) => x.id === id))
+  const settings = useApp((s) => s.settings)
+  const t = useNow()
+  if (!o) return <Navigate to="/orders" replace />
+
+  const eta = etaOf(o, settings)
+  const collectBy = o.slotStart + (settings.slotMinutes + NO_SHOW_MIN + settings.delayMin) * MIN
+  const warmLeft = (o.readyAt ?? t) + WARM_MIN * MIN - t
+
+  return (
+    <div className="pb-8">
+      <header className="flex items-center gap-3 px-3 pt-[max(10px,env(safe-area-inset-top))] pb-2">
+        <button onClick={() => nav('/orders')} aria-label="Back" className="tap grid size-10 place-items-center rounded-full">
+          <ArrowLeft size={22} />
+        </button>
+        <h1 className="flex-1 font-display text-xl font-bold">Order {o.token}</h1>
+        <StatusPill status={o.status} />
+      </header>
+
+      <div className="space-y-4 px-5">
+        {o.status === 'ready' ? (
+          <motion.div
+            initial={{ scale: 0.96, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            className="rounded-3xl bg-leaf p-5 text-white shadow-[0_12px_30px_-12px_rgb(47_133_90/0.6)]"
+          >
+            <p className="flex items-center gap-1.5 text-sm font-semibold opacity-90">
+              <PackageCheck size={16} /> Ready for pickup
+            </p>
+            <p className="mt-1 font-display text-4xl font-extrabold">Shelf {o.shelf}</p>
+            <div className="mt-3 flex items-center gap-2 text-sm">
+              <Flame size={16} className="text-turmeric" />
+              {warmLeft > 0 ? (
+                <span>
+                  Kept warm for <b className="tabular-nums">{fmtDur(warmLeft)}</b> · collect by {fmtTime(collectBy)}
+                </span>
+              ) : (
+                <span>
+                  Still on the shelf. Collect by <b>{fmtTime(collectBy)}</b> before it's released
+                </span>
+              )}
+            </div>
+          </motion.div>
+        ) : o.status === 'collected' ? (
+          <div className="rounded-3xl bg-ink p-5 text-white">
+            <p className="text-sm opacity-80">Collected at {o.collectedAt && fmtTime(o.collectedAt)}</p>
+            <p className="mt-1 font-display text-3xl font-extrabold">Enjoy your meal 🍽️</p>
+            <p className="mt-2 text-sm opacity-90">
+              Handover took <b>{Math.round((o.handoverMs ?? 0) / 1000)}s</b>. You skipped roughly{' '}
+              <b className="text-turmeric">{MINUTES_SAVED_PER_ORDER} minutes</b> of queuing and waiting.
+            </p>
+          </div>
+        ) : o.status === 'forfeited' ? (
+          <div className="rounded-3xl bg-chili-50 p-5 text-chili">
+            <p className="font-display text-2xl font-bold">Order released</p>
+            <p className="mt-1 text-sm">
+              It wasn't collected within {NO_SHOW_MIN} minutes of your slot, so it was released to save the kitchen's cost. In the
+              real app, a late professor would count as an excused reason.
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-3xl bg-indigo p-5 text-white shadow-lift">
+            <p className="text-sm text-indigo-100">{o.status === 'preparing' ? 'Being prepared now' : 'Order confirmed'}</p>
+            <p className="mt-1 font-display text-4xl font-extrabold">{fmtTime(eta)}</p>
+            <p className="text-sm text-indigo-100">
+              Expected on the shelf {eta > t ? `in ${relMin(eta - t)}` : 'any moment now'}
+            </p>
+            {settings.delayMin > 0 && (
+              <p className="mt-3 flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-[13px]">
+                <AlarmClock size={15} className="shrink-0 text-turmeric" />
+                Kitchen is running {settings.delayMin} min behind. Your pickup moved from {fmtTime(o.slotStart)}.
+              </p>
+            )}
+          </div>
+        )}
+
+        {(o.status === 'placed' || o.status === 'preparing' || o.status === 'ready') && (
+          <div className="card flex flex-col items-center p-5">
+            <p className="text-xs font-bold tracking-widest text-muted uppercase">Your pickup token</p>
+            <p className="font-display text-4xl font-extrabold tracking-wide text-indigo">{o.token}</p>
+            <div className="mt-4 rounded-2xl bg-white p-3 ring-1 ring-line">
+              <QrCode value={`PRESERVE:${o.token}`} size={o.status === 'ready' ? 210 : 160} />
+            </div>
+            <p className="mt-3 flex items-center gap-1.5 text-center text-xs text-muted">
+              <SunMedium size={14} /> Scan at the PreServe counter. Turn your brightness up.
+            </p>
+          </div>
+        )}
+
+        {o.rerouted && (
+          <p className="rounded-2xl bg-turmeric-50 px-4 py-3 text-[13px]">
+            Your first-choice slot was full, so the throttling engine moved you to {fmtTime(o.slotStart)}.
+          </p>
+        )}
+
+        <Timeline o={o} />
+
+        <section className="card p-4">
+          <h2 className="mb-2 flex items-center gap-1.5 text-sm font-bold">
+            <Receipt size={15} /> Items
+          </h2>
+          {o.lines.map((l) => (
+            <div key={l.itemId} className="flex justify-between py-1 text-sm">
+              <span>
+                {l.emoji} {l.qty}× {l.name}
+              </span>
+              <span>{inr(l.qty * l.price)}</span>
+            </div>
+          ))}
+          <div className="mt-2 flex justify-between border-t border-dashed border-line pt-2 text-sm font-semibold">
+            <span>Paid via {o.payMethod === 'upi' ? 'UPI' : 'campus wallet'}</span>
+            <span>{inr(o.total)}</span>
+          </div>
+        </section>
+
+        <Link to="/" className="tap block rounded-2xl py-3 text-center text-sm font-semibold text-indigo">
+          Back to menu
+        </Link>
+      </div>
+    </div>
+  )
+}
+
+const STEPS: { s: OrderStatus; label: string; icon: ReactNode; at: (o: Order) => number | undefined }[] = [
+  { s: 'placed', label: 'Paid & confirmed', icon: <Check size={14} />, at: (o) => o.createdAt },
+  { s: 'preparing', label: 'Kitchen is cooking', icon: <ChefHat size={14} />, at: (o) => o.preparingAt },
+  { s: 'ready', label: 'On the shelf', icon: <PackageCheck size={14} />, at: (o) => o.readyAt },
+  { s: 'collected', label: 'Collected', icon: <Check size={14} />, at: (o) => o.collectedAt },
+]
+const ORDER: OrderStatus[] = ['placed', 'preparing', 'ready', 'collected']
+
+function Timeline({ o }: { o: Order }) {
+  const cur = o.status === 'forfeited' ? 2 : ORDER.indexOf(o.status)
+  return (
+    <section className="card p-4">
+      <ol className="relative">
+        {STEPS.map((st, i) => {
+          const done = i <= cur
+          const at = st.at(o)
+          return (
+            <li key={st.s} className="relative flex gap-3 pb-4 last:pb-0">
+              {i < STEPS.length - 1 && (
+                <span className={`absolute top-7 left-[13px] h-[calc(100%-24px)] w-0.5 ${i < cur ? 'bg-indigo' : 'bg-line'}`} />
+              )}
+              <span
+                className={`relative grid size-7 shrink-0 place-items-center rounded-full ${
+                  done ? 'bg-indigo text-white' : 'bg-line text-muted'
+                } ${i === cur && o.status !== 'collected' ? 'ring-4 ring-indigo-100' : ''}`}
+              >
+                {st.icon}
+              </span>
+              <div className="pt-0.5">
+                <p className={`text-sm font-semibold ${done ? '' : 'text-muted'}`}>
+                  {st.label}
+                  {st.s === 'ready' && o.shelf ? ` · ${o.shelf}` : ''}
+                </p>
+                {at && done && <p className="text-xs text-muted">{fmtTime(at)}</p>}
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+    </section>
+  )
+}

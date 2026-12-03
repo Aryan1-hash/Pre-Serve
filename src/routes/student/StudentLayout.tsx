@@ -1,0 +1,81 @@
+import type { ReactNode } from 'react'
+import { ReceiptText, UserRound, UtensilsCrossed } from 'lucide-react'
+import { NavLink, Outlet, useLocation } from 'react-router'
+import { useChange } from '../../lib/hooks'
+import { isActive, useApp } from '../../lib/store'
+import { notify, ping, toast } from '../../lib/ui'
+
+export default function StudentLayout() {
+  const { pathname } = useLocation()
+  const userId = useApp((s) => s.user?.id)
+  const sig = useApp((s) =>
+    s.orders
+      .filter((o) => o.userId === userId)
+      .map((o) => `${o.id}:${o.status}:${o.token}:${o.shelf ?? ''}`)
+      .join('|'),
+  )
+  const activeCount = useApp((s) => s.orders.filter((o) => o.userId === userId && isActive(o)).length)
+
+  // Watch my orders → in-app toast + system notification on key transitions.
+  useChange(sig, (prev, next) => {
+    const before = new Map(prev.split('|').filter(Boolean).map((x) => [x.split(':')[0], x.split(':')[1]]))
+    for (const row of next.split('|').filter(Boolean)) {
+      const [id, status, token, shelf] = row.split(':')
+      const was = before.get(id)
+      if (!was || was === status) continue
+      if (status === 'preparing') toast(`${token} is being prepared`, 'The kitchen started cooking for your slot.')
+      if (status === 'ready') {
+        ping('ready')
+        toast(`${token} is ready on shelf ${shelf}`, 'Show your QR at the PreServe counter. Kept warm for 10 min.', 'ok')
+        void notify(`Your food is ready · ${token}`, `Pick it up from shelf ${shelf}. Kept warm for 10 minutes.`, id)
+      }
+      if (status === 'forfeited') toast(`${token} wasn't collected`, 'It was released after the 15-minute hold.', 'bad')
+    }
+  })
+
+  const hideNav = pathname === '/checkout'
+  return (
+    <div className="paper-bg min-h-dvh lg:py-6">
+      <div className="relative mx-auto flex min-h-dvh max-w-md flex-col bg-cream lg:min-h-[calc(100dvh-48px)] lg:overflow-hidden lg:rounded-[2rem] lg:border lg:border-line lg:shadow-2xl">
+        <main className={`flex-1 ${hideNav ? '' : 'pb-[calc(76px+env(safe-area-inset-bottom))]'}`}>
+          <Outlet />
+        </main>
+        {!hideNav && (
+          <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md border-t border-line bg-paper/95 pb-safe backdrop-blur lg:absolute">
+            <div className="grid grid-cols-3">
+              <Tab to="/" icon={<UtensilsCrossed size={21} />} label="Menu" />
+              <Tab to="/orders" icon={<ReceiptText size={21} />} label="Orders" badge={activeCount} />
+              <Tab to="/me" icon={<UserRound size={21} />} label="Me" />
+            </div>
+          </nav>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Tab({ to, icon, label, badge }: { to: string; icon: ReactNode; label: string; badge?: number }) {
+  return (
+    <NavLink
+      to={to}
+      end={to === '/'}
+      className={({ isActive }) =>
+        `relative flex h-16 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${
+          isActive ? 'text-indigo' : 'text-muted'
+        }`
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <span className={`grid h-7 w-12 place-items-center rounded-full transition ${isActive ? 'bg-indigo-50' : ''}`}>{icon}</span>
+          {label}
+          {!!badge && (
+            <span className="absolute top-2 left-1/2 ml-2 grid min-w-4 place-items-center rounded-full bg-turmeric px-1 text-[10px] font-bold text-ink">
+              {badge}
+            </span>
+          )}
+        </>
+      )}
+    </NavLink>
+  )
+}

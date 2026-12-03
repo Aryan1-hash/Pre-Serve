@@ -1,0 +1,78 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Inter Variable', ui-sans-serif, sans-serif;
+
+  --color-cream: #fbf7ef;
+  --color-paper: #ffffff;
+  --color-ink: #1a1f3d;
+  --color-muted: #6b6f86;
+  --color-line: #ece6da;
+  --color-indigo: #1f2c8f;
+  --color-indigo-700: #182270;
+  --color-indigo-100: #dde1f5;
+  --color-indigo-50: #eef0fa;
+  --color-turmeric: #e9a825;
+  --color-turmeric-50: #fdf3dc;
+  --color-chili: #c2410c;
+  --color-chili-50: #fdece4;
+  --color-leaf: #2f855a;
+  --color-leaf-50: #e6f4ec;
+
+  --shadow-card: 0 1px 2px rgb(26 31 61 / 0.05), 0 4px 16px -6px rgb(26 31 61 / 0.1);
+  --shadow-lift: 0 10px 30px -10px rgb(31 44 143 / 0.45);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-cream text-ink font-sans antialiased;
+    overscroll-behavior-y: none;
+  }
+  button {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-turmeric);
+    outline-offset: 2px;
+  }
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+@utility card {
+  @apply bg-paper rounded-2xl border border-line shadow-card;
+}
+@utility tap {
+  @apply transition active:scale-[0.97];
+}
+
+/* Paper grain that echoes the deck's watercolor art. */
+.paper-bg {
+  background-color: var(--color-cream);
+  background-image: radial-gradient(rgb(31 44 143 / 0.035) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
