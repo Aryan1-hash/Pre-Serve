@@ -1,10 +1,11 @@
-import { ArrowRight, Footprints, Loader2, Mic, MicOff, Send, ShoppingBag, Sparkles } from 'lucide-react'
+import { ArrowRight, Footprints, Loader2, Mic, MicOff, Send, ShoppingBag } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { blockById, canteenById, canteensOf, CATEGORY_LABEL, dishPhoto, walkMin } from '../lib/seed'
 import { now, useApp } from '../lib/store'
 import { fmtTime, openState } from '../lib/time'
 import { inr } from '../lib/ui'
+import { PetuIcon } from './PetuIcon'
 import { Sheet } from './ui'
 
 type Lines = { itemId: string; qty: number }[]
@@ -41,7 +42,7 @@ const SpeechCtor = (typeof window !== 'undefined' &&
   ((window as unknown as { SpeechRecognition?: new () => Recognition }).SpeechRecognition ??
     (window as unknown as { webkitSpeechRecognition?: new () => Recognition }).webkitSpeechRecognition)) as (new () => Recognition) | undefined
 
-/** Floating Gemini button: speak or type what you want, get a ready-to-pay cart. */
+/** Petu, the floating food buddy (powered by Gemini): speak or type what you want, get a ready-to-pay cart. */
 export function GeminiAssistant() {
   const { pathname } = useLocation()
   const nav = useNavigate()
@@ -103,7 +104,7 @@ export function GeminiAssistant() {
         body: JSON.stringify({ message, history, time: fmtTime(t), here: here ? (blockById(user.campusId, here)?.name ?? null) : null, canteens, items }),
       })
       const data = await r.json()
-      if (!r.ok) throw new Error(data.error ?? 'Gemini is unavailable right now.')
+      if (!r.ok) throw new Error(data.error ?? 'Petu is having trouble reaching Gemini. Try again in a moment.')
       const result = data as Result
       // Ready-to-pay: a clean match goes straight into the cart unless it would wipe another canteen's cart.
       if (result.status === 'ok' && result.pick && (!cart.length || cartCanteenId === result.pick.canteenId)) fill(result.pick)
@@ -111,7 +112,7 @@ export function GeminiAssistant() {
       if (result.status === 'ok' && result.pick) result.alternatives = []
       setMsgs((m) => [...m, { role: 'assistant', text: result.reply, result }])
     } catch (e) {
-      setMsgs((m) => [...m, { role: 'assistant', text: e instanceof Error ? e.message : 'Gemini is unavailable right now.', error: true }])
+      setMsgs((m) => [...m, { role: 'assistant', text: e instanceof Error ? e.message : 'Petu is having trouble reaching Gemini. Try again in a moment.', error: true }])
     } finally {
       setBusy(false)
     }
@@ -147,15 +148,15 @@ export function GeminiAssistant() {
     <>
       <button
         onClick={() => setOpen(true)}
-        aria-label="Ask Gemini to build your order"
+        aria-label="Ask Petu to build your order"
         className={`tap fixed left-4 z-40 flex items-center gap-1.5 rounded-full bg-gradient-to-br from-indigo to-[#4a5bd6] py-2.5 pr-4 pl-3 text-sm font-bold text-white shadow-lift lg:absolute ${
           cartUp ? 'bottom-[calc(156px+env(safe-area-inset-bottom))]' : 'bottom-[calc(84px+env(safe-area-inset-bottom))]'
         }`}
       >
-        <Sparkles size={17} className="text-turmeric" /> Ask Gemini
+        <span className="-my-1 -ml-1.5 grid size-8 place-items-center rounded-full bg-paper"><PetuIcon size={26} /></span> Petu
       </button>
 
-      <Sheet open={open} onClose={() => setOpen(false)} title="Ask Gemini">
+      <Sheet open={open} onClose={() => setOpen(false)} title="Petu · your food buddy">
         <div className="flex max-h-[62dvh] min-h-[40dvh] flex-col">
           <div className="flex-1 space-y-3 overflow-y-auto pb-3">
             {!msgs.length && (
@@ -181,7 +182,7 @@ export function GeminiAssistant() {
               ) : (
                 <div key={i} className="max-w-[95%] space-y-2">
                   <p className={`w-fit rounded-2xl rounded-bl-md px-3.5 py-2 text-sm ${m.error ? 'bg-chili-50 text-chili' : 'bg-cream'}`}>
-                    <Sparkles size={13} className="mr-1 inline text-turmeric" />
+                    <PetuIcon size={18} className="mr-1.5 -mt-0.5 inline" />
                     {m.text}
                   </p>
                   {m.result?.pick && (
@@ -228,7 +229,7 @@ export function GeminiAssistant() {
             )}
             {busy && (
               <p className="flex items-center gap-2 text-sm text-muted">
-                <Loader2 size={15} className="animate-spin" /> Gemini is checking open canteens…
+                <Loader2 size={15} className="animate-spin" /> Petu is checking open canteens…
               </p>
             )}
             <div ref={end} />
@@ -255,14 +256,14 @@ export function GeminiAssistant() {
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder={listening ? 'Listening…' : 'e.g. 2 samosa + chai under ₹60'}
-              aria-label="Tell Gemini what you want"
+              aria-label="Tell Petu what you want"
               className="min-w-0 flex-1 rounded-2xl border border-line bg-cream px-3.5 py-2.5 text-base outline-none focus:border-indigo"
             />
             <button disabled={busy || !text.trim()} aria-label="Send" className="tap grid size-11 shrink-0 place-items-center rounded-2xl bg-indigo text-white disabled:opacity-50">
               <Send size={17} />
             </button>
           </form>
-          <p className="pt-2 text-center text-[11px] text-muted">Powered by Google Gemini · picks are checked against live menus and stock</p>
+          <p className="pt-2 text-center text-[11px] text-muted">Petu is powered by Google Gemini · picks are checked against live menus and stock</p>
         </div>
       </Sheet>
     </>

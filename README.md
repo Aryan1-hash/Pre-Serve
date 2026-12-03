@@ -19,9 +19,9 @@ On a large campus like LPU, students get a short break between classes, and most
 
 PreServe lets students **pre-order and pay** from their phone into a **5-minute pickup slot** that fits their walk from class. Each canteen caps how many orders it accepts per slot, so the kitchen gets a steady, predictable queue instead of a rush. When the food is ready it goes on a numbered shelf, the student gets notified, and pickup is a **10-second QR scan**. If a student cancels, they get 50% back and the food is offered to other students at **50% off**, so it isn't wasted.
 
-## Ask Gemini: speak or type your order, get a ready-to-pay cart
+## Petu: speak or type your order, get a ready-to-pay cart
 
-A floating **Ask Gemini** button sits on every student screen. Tap it and say or type what you want, with a budget if you have one: "2 samosa aur ek chai, 60 ke andar". Hinglish is fine.
+**Petu** is PreServe's chubby, always-hungry food buddy, powered by **Google Gemini**. A floating Petu button sits on every student screen. Tap it and say or type what you want, with a budget if you have one: "2 samosa aur ek chai, 60 ke andar". Hinglish is fine.
 
 PreServe sends **Google Gemini** the live state of every canteen on your campus: which are open right now, every dish with price, stock and prep time, and the walking time from the block you're in. Gemini picks the nearest canteen that has everything within your budget and **fills your cart**, so you just tap Checkout and pay. It never pays on its own.
 
