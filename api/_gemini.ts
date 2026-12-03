@@ -172,7 +172,7 @@ Menu items (stock 0 = sold out):
 ${JSON.stringify(items)}
 
 Rules:
-- Use ONLY itemIds from the menu. Never invent dishes or prices. Only open canteens, only items with stock > 0, qty <= stock.
+- Use ONLY itemIds from the menu. Never invent dishes or prices. In reply and chips, only name dishes that exist in the menu data above (no burgers, pizza etc. unless they are listed). Only open canteens, only items with stock > 0, qty <= stock.
 - One order = one canteen. Prefer the canteen that has everything requested; among those, the shortest walk; then lower total.
 - Quantities: "2 samosa" = qty 2. If no quantity, use 1. Match dishes loosely ("dosa" can be "Masala Dosa", "chai" can be "Cutting Chai").
 - Budget: read it from words like "under 80", "80 ke andar", "budget 100", "₹60". total = sum(price*qty) must be <= budget for status "ok".
