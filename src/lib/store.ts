@@ -7,7 +7,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { canteenById, canteensOf, MOCK_NAMES, SEED_SETTINGS, seedMenu, seedOps } from './seed'
 import { ceilTo, MIN, slotsFor } from './time'
-import type { CanteenOps, CartLine, MenuItem, Order, OrderStatus, PayMethod, Serving, Settings, User } from './types'
+import type { CanteenOps, CartLine, Deal, MenuItem, Order, OrderStatus, PayMethod, Serving, Settings, User } from './types'
 
 const STORE_KEY = 'preserve-v2'
 const SHELVES = ['A', 'B', 'C', 'D', 'E'].flatMap((r) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${r}${n}`))
@@ -45,10 +45,25 @@ export const WARM_MIN = 10
 export const NO_SHOW_MIN = 15
 
 export function slotLoad(orders: Order[], canteenId: string, slotStart: number) {
-  return orders.filter((o) => o.canteenId === canteenId && o.slotStart === slotStart && o.status !== 'forfeited').length
+  return orders.filter((o) => o.canteenId === canteenId && o.slotStart === slotStart && o.status !== 'forfeited' && o.status !== 'cancelled').length
 }
 
+/** Cancellation policy: the student gets this share back… */
+export const REFUND_RATE = 0.5
+/** …and the cancelled food is flashed to everyone else at this discount. */
+export const DEAL_DISCOUNT = 0.5
+
+/** Last moment an order can still be picked up (after this it's forfeited). */
+export const collectByOf = (o: Pick<Order, 'slotStart' | 'canteenId'>, ops: Record<string, CanteenOps>, settings: Settings) =>
+  o.slotStart + (settings.slotMinutes + NO_SHOW_MIN + opsOf(ops, o.canteenId).delayMin) * MIN
+
+export const canCancel = (o: Order, t: number, ops: Record<string, CanteenOps>, settings: Settings) =>
+  isActive(o) && !o.dealId && t < collectByOf(o, ops, settings)
+
+export const isLiveDeal = (d: Deal, t: number) => d.status === 'live' && d.left > 0 && t < d.expiresAt
+
 export type PlaceResult = { ok: true; order: Order } | { ok: false; error: string }
+export type CancelResult = { ok: true; refund: number; deals: Deal[] } | { ok: false; error: string }
 
 interface AppState {
   clockOffset: number
@@ -60,6 +75,7 @@ interface AppState {
   menu: MenuItem[]
   ops: Record<string, CanteenOps>
   orders: Order[]
+  deals: Deal[]
   cartCanteenId: string | null
   cart: CartLine[]
   settings: Settings
@@ -75,6 +91,12 @@ interface AppState {
   replaceCartWith: (itemId: string) => void
   clearCart: () => void
   placeOrder: (slotStart: number, pay: PayMethod, serving: Serving) => PlaceResult
+  /** 50% back to the student; each line becomes a flash deal for everyone else. */
+  cancelOrder: (orderId: string) => CancelResult
+  /** First to pay wins: re-checks what's left at the moment of purchase. */
+  claimDeal: (dealId: string, qty: number, pay: PayMethod) => PlaceResult
+  /** Demo: a simulated student cancels one of their orders at this canteen. */
+  simulateCancel: (canteenId: string) => CancelResult
   setStatus: (orderId: string, status: OrderStatus) => void
   advance: (orderId: string) => void
   advanceBatch: (canteenId: string, slotStart: number, from: OrderStatus) => void
@@ -99,6 +121,7 @@ const freshState = () => ({
   menu: seedMenu(),
   ops: seedOps(),
   orders: [] as Order[],
+  deals: [] as Deal[],
   cartCanteenId: null as string | null,
   cart: [] as CartLine[],
   settings: { ...SEED_SETTINGS },
@@ -188,8 +211,74 @@ export const useApp = create<AppState>()(
         return { ok: true, order }
       },
 
+      cancelOrder: (orderId) => {
+        const s = get()
+        const o = s.orders.find((x) => x.id === orderId)
+        if (!o || o.userId !== s.user?.id) return { ok: false, error: 'Order not found.' }
+        return applyCancel(s, o, set)
+      },
+
+      simulateCancel: (canteenId) => {
+        let s = get()
+        const pick = () => {
+          const pool = get().orders.filter((o) => o.canteenId === canteenId && o.simulated && canCancel(o, now(), get().ops, get().settings))
+          return pool.find((o) => o.status === 'ready') ?? pool[Math.floor(Math.random() * pool.length)]
+        }
+        let o = pick()
+        if (!o) {
+          s.simulateRush(canteenId, 3)
+          o = pick()
+        }
+        if (!o) return { ok: false, error: 'No open slots to simulate with.' }
+        s = get()
+        return applyCancel(s, o, set)
+      },
+
+      claimDeal: (dealId, qty, pay) => {
+        const s = get()
+        const u = s.user
+        const t = now()
+        const d = s.deals.find((x) => x.id === dealId)
+        if (!u) return { ok: false, error: 'Please sign in first.' }
+        if (!d || !isLiveDeal(d, t)) return { ok: false, error: 'Someone grabbed it first, or the deal ended.' }
+        if (d.sellerId === u.id) return { ok: false, error: "That's your own cancelled order." }
+        if (qty < 1 || qty > d.left) return { ok: false, error: `Only ${d.left} left. Someone was faster.` }
+        const total = qty * d.dealPrice
+        if (pay === 'wallet' && u.wallet < total) return { ok: false, error: 'Not enough campus wallet balance.' }
+        const order: Order = {
+          id: uid(),
+          token: newToken(new Set(s.orders.map((o) => o.token))),
+          canteenId: d.canteenId,
+          userId: u.id,
+          userName: u.name,
+          regNo: u.regNo,
+          lines: [{ itemId: d.itemId, dishId: d.dishId, name: d.name, qty, price: d.dealPrice }],
+          total,
+          slotStart: d.slotStart,
+          payMethod: pay,
+          serving: d.serving,
+          status: d.stage,
+          createdAt: t,
+          ...(d.stage !== 'placed' && { preparingAt: t }),
+          ...(d.stage === 'ready' && { readyAt: d.readyAt ?? t, shelf: d.shelf }),
+          dealId: d.id,
+        }
+        const left = d.left - qty
+        set({
+          orders: [...s.orders, order],
+          deals: s.deals.map((x) =>
+            x.id === d.id
+              ? { ...x, left, status: left ? 'live' : 'sold', claims: [...x.claims, { orderId: order.id, userId: u.id, userName: u.name, qty, at: t }] }
+              : x,
+          ),
+          user: pay === 'wallet' ? { ...u, wallet: u.wallet - total } : u,
+          focusCanteenId: d.canteenId,
+        })
+        return { ok: true, order }
+      },
+
       setStatus: (orderId, status) =>
-        set((s) => ({ orders: s.orders.map((o) => (o.id === orderId ? transition(o, status, s.orders) : o)) })),
+        set((s) => ({ orders: s.orders.map((o) => (o.id === orderId ? transition(o, status, s.orders, s.deals) : o)) })),
 
       advance: (orderId) => {
         const o = get().orders.find((x) => x.id === orderId)
@@ -204,7 +293,7 @@ export const useApp = create<AppState>()(
           let orders = s.orders
           for (const o of s.orders)
             if (o.canteenId === canteenId && o.slotStart === slotStart && o.status === from)
-              orders = orders.map((x) => (x.id === o.id ? transition(x, to, orders) : x))
+              orders = orders.map((x) => (x.id === o.id ? transition(x, to, orders, s.deals) : x))
           return { orders }
         }),
 
@@ -234,10 +323,16 @@ export const useApp = create<AppState>()(
           }
           if (to) {
             changed = true
-            orders = orders.map((x) => (x.id === o.id ? transition(x, to, orders) : x))
+            orders = orders.map((x) => (x.id === o.id ? transition(x, to, orders, s.deals) : x))
           }
         }
-        if (changed) set({ orders })
+        // Unclaimed flash deals end with the original pickup window.
+        let deals = s.deals
+        if (deals.some((d) => d.status === 'live' && t >= d.expiresAt)) {
+          changed = true
+          deals = deals.map((d) => (d.status === 'live' && t >= d.expiresAt ? { ...d, status: 'expired' } : d))
+        }
+        if (changed) set({ orders, deals })
       },
 
       simulateRush: (canteenId, n) => {
@@ -327,13 +422,57 @@ function byMenu(menu: MenuItem[]) {
   return (a: CartLine, b: CartLine) => menu.findIndex((m) => m.id === a.itemId) - menu.findIndex((m) => m.id === b.itemId)
 }
 
-function transition(o: Order, to: OrderStatus, all: Order[]): Order {
+type Setter = (partial: Partial<AppState>) => void
+
+/** Shared by the student's cancel button and the demo's simulated cancellations. */
+function applyCancel(s: AppState, o: Order, set: Setter): CancelResult {
+  const t = now()
+  if (!canCancel(o, t, s.ops, s.settings))
+    return { ok: false, error: o.dealId ? 'Flash-deal orders are final sale.' : 'This order can no longer be cancelled.' }
+  const refund = Math.round(o.total * REFUND_RATE)
+  const expiresAt = collectByOf(o, s.ops, s.settings)
+  const stage = o.status as Deal['stage']
+  const deals: Deal[] = o.lines.map((l) => ({
+    id: uid(),
+    canteenId: o.canteenId,
+    fromOrderId: o.id,
+    sellerId: o.userId,
+    itemId: l.itemId,
+    dishId: l.dishId,
+    name: l.name,
+    price: l.price,
+    // Rounded down so the buyer always gets at least the advertised discount.
+    dealPrice: Math.floor(l.price * (1 - DEAL_DISCOUNT)),
+    qty: l.qty,
+    left: l.qty,
+    slotStart: o.slotStart,
+    serving: o.serving ?? 'packed',
+    stage,
+    shelf: o.shelf,
+    readyAt: o.readyAt,
+    createdAt: t,
+    expiresAt,
+    status: 'live',
+    claims: [],
+  }))
+  const mine = s.user && o.userId === s.user.id
+  set({
+    orders: s.orders.map((x) => (x.id === o.id ? { ...x, status: 'cancelled', cancelledAt: t, refund } : x)),
+    deals: [...s.deals, ...deals],
+    ...(mine && o.payMethod === 'wallet' && s.user && { user: { ...s.user, wallet: s.user.wallet + refund } }),
+  })
+  return { ok: true, refund, deals }
+}
+
+function transition(o: Order, to: OrderStatus, all: Order[], deals: Deal[] = []): Order {
   const t = now()
   switch (to) {
     case 'preparing':
       return { ...o, status: to, preparingAt: t }
     case 'ready': {
-      const used = new Set(all.filter((x) => x.status === 'ready' && x.canteenId === o.canteenId).map((x) => x.shelf))
+      // Shelves still holding flash-deal food stay reserved for whoever claims it.
+      const held = deals.filter((d) => d.status === 'live' && d.canteenId === o.canteenId && d.shelf).map((d) => d.shelf)
+      const used = new Set([...held, ...all.filter((x) => x.status === 'ready' && x.canteenId === o.canteenId).map((x) => x.shelf)])
       const shelf = SHELVES.find((sh) => !used.has(sh)) ?? 'Counter'
       return { ...o, status: to, readyAt: t, shelf, preparingAt: o.preparingAt ?? t }
     }
@@ -341,6 +480,8 @@ function transition(o: Order, to: OrderStatus, all: Order[]): Order {
       return { ...o, status: to, collectedAt: t, handoverMs: o.handoverMs ?? 5000 + (hash(o.token) % 9000) }
     case 'forfeited':
       return { ...o, status: to, forfeitedAt: t }
+    case 'cancelled':
+      return { ...o, status: to, cancelledAt: t }
     default:
       return { ...o, status: to }
   }

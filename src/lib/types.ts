@@ -65,7 +65,7 @@ export interface CanteenOps {
   delayMin: number
 }
 
-export type OrderStatus = 'placed' | 'preparing' | 'ready' | 'collected' | 'forfeited'
+export type OrderStatus = 'placed' | 'preparing' | 'ready' | 'collected' | 'forfeited' | 'cancelled'
 
 export interface OrderLine {
   itemId: string
@@ -105,6 +105,42 @@ export interface Order {
   simulated?: boolean
   /** Set when the throttling engine moved it to a later slot. */
   rerouted?: boolean
+  cancelledAt?: number
+  /** Amount returned to the student on cancellation (50% of total). */
+  refund?: number
+  /** Set when this order was bought from a flash deal (final sale, can't be cancelled). */
+  dealId?: string
+}
+
+/**
+ * A cancelled item flashed on the home screen at 50% off. The food is already
+ * being made for the original slot, so whoever claims it picks it up there.
+ */
+export interface Deal {
+  id: string
+  canteenId: string
+  fromOrderId: string
+  sellerId: string
+  itemId: string
+  dishId: string
+  name: string
+  /** Original unit price. */
+  price: number
+  /** Unit price after the 50% discount. */
+  dealPrice: number
+  qty: number
+  left: number
+  slotStart: number
+  serving: Serving
+  /** Kitchen stage of the food when it was cancelled. */
+  stage: 'placed' | 'preparing' | 'ready'
+  shelf?: string
+  readyAt?: number
+  createdAt: number
+  /** End of the original pickup window; after this the food is written off. */
+  expiresAt: number
+  status: 'live' | 'sold' | 'expired'
+  claims: { orderId: string; userId: string; userName: string; qty: number; at: number }[]
 }
 
 export interface Settings {

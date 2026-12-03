@@ -1,14 +1,14 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
-import { AlarmClock, ArrowLeft, Check, MapPin, ChefHat, Flame, PackageCheck, Receipt, SunMedium } from 'lucide-react'
+import { AlarmClock, ArrowLeft, Check, MapPin, ChefHat, Flame, PackageCheck, Receipt, SunMedium, Undo2, Zap } from 'lucide-react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
-import { KindBadge, QrCode, SERVING_META, ServingIcon, ServingTag, StatusPill } from '../../components/ui'
+import { KindBadge, QrCode, SERVING_META, ServingIcon, ServingTag, Sheet, StatusPill } from '../../components/ui'
 import { useNow } from '../../lib/hooks'
 import { blockOf, canteenById, dishPhoto, MINUTES_SAVED_PER_ORDER } from '../../lib/seed'
-import { etaOf, NO_SHOW_MIN, opsOf, useApp, WARM_MIN } from '../../lib/store'
+import { canCancel, collectByOf, DEAL_DISCOUNT, etaOf, NO_SHOW_MIN, opsOf, REFUND_RATE, useApp, WARM_MIN } from '../../lib/store'
 import { fmtDur, fmtTime, MIN, relMin } from '../../lib/time'
 import type { Order, OrderStatus } from '../../lib/types'
-import { inr } from '../../lib/ui'
+import { inr, toast } from '../../lib/ui'
 
 export default function OrderDetail() {
   const { id } = useParams()
@@ -16,6 +16,9 @@ export default function OrderDetail() {
   const o = useApp((s) => s.orders.find((x) => x.id === id))
   const settings = useApp((s) => s.settings)
   const allOps = useApp((s) => s.ops)
+  const deals = useApp((s) => s.deals)
+  const cancelOrder = useApp((s) => s.cancelOrder)
+  const [asking, setAsking] = useState(false)
   const t = useNow()
   if (!o) return <Navigate to="/orders" replace />
 
@@ -23,7 +26,10 @@ export default function OrderDetail() {
   const canteen = canteenById(o.canteenId)!
   const block = blockOf(canteen)
   const eta = etaOf(o, allOps)
-  const collectBy = o.slotStart + (settings.slotMinutes + NO_SHOW_MIN + ops.delayMin) * MIN
+  const collectBy = collectByOf(o, allOps, settings)
+  const cancellable = canCancel(o, t, allOps, settings)
+  const refund = Math.round(o.total * REFUND_RATE)
+  const myDeals = deals.filter((d) => d.fromOrderId === o.id)
   const warmLeft = (o.readyAt ?? t) + WARM_MIN * MIN - t
 
   return (
@@ -80,6 +86,41 @@ export default function OrderDetail() {
               <b className="text-turmeric">{MINUTES_SAVED_PER_ORDER} minutes</b> of queuing and waiting.
             </p>
           </div>
+        ) : o.status === 'cancelled' ? (
+          <div className="rounded-3xl bg-chili-50 p-5 text-chili">
+            <p className="flex items-center gap-1.5 text-sm font-semibold">
+              <Undo2 size={16} /> Cancelled at {o.cancelledAt && fmtTime(o.cancelledAt)}
+            </p>
+            <p className="mt-1 font-display text-3xl font-extrabold">{inr(o.refund ?? 0)} refunded</p>
+            <p className="mt-1 text-sm">
+              {o.payMethod === 'wallet' ? 'Back in your campus wallet.' : 'On its way back to your UPI account (1–3 days).'} Your food went up as a
+              flash deal so it doesn't go to waste.
+            </p>
+            {myDeals.length > 0 && (
+              <ul className="mt-3 space-y-1.5 rounded-2xl bg-paper p-3 text-[13px] text-ink">
+                {myDeals.map((d) => {
+                  const rescued = d.qty - d.left
+                  return (
+                    <li key={d.id} className="flex items-center gap-2">
+                      <img src={dishPhoto(d.dishId)} alt="" className="size-7 rounded-lg object-cover" />
+                      <span className="min-w-0 flex-1 truncate">
+                        {d.qty}× {d.name}
+                      </span>
+                      <span className={`shrink-0 text-xs font-semibold ${d.status === 'expired' ? 'text-muted' : rescued ? 'text-leaf' : 'text-chili'}`}>
+                        {d.status === 'sold'
+                          ? 'Rescued by others ✓'
+                          : d.status === 'expired'
+                            ? rescued
+                              ? `${rescued} rescued, rest unsold`
+                              : 'Unsold'
+                            : `${rescued ? `${rescued} rescued · ` : ''}live till ${fmtTime(d.expiresAt)}`}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
         ) : o.status === 'forfeited' ? (
           <div className="rounded-3xl bg-chili-50 p-5 text-chili">
             <p className="font-display text-2xl font-bold">Order released</p>
@@ -127,13 +168,22 @@ export default function OrderDetail() {
           </p>
         )}
 
+        {o.dealId && isActiveStatus(o.status) && (
+          <p className="flex items-center gap-2 rounded-2xl bg-chili-50 px-4 py-3 text-[13px] text-chili">
+            <Zap size={16} className="shrink-0 fill-current" />
+            <span>
+              <b>Flash deal.</b> You rescued someone's cancelled order at {Math.round(DEAL_DISCOUNT * 100)}% off. Final sale, so it can't be cancelled.
+            </span>
+          </p>
+        )}
+
         {o.rerouted && (
           <p className="rounded-2xl bg-turmeric-50 px-4 py-3 text-[13px]">
             Your first-choice slot was full, so the throttling engine moved you to {fmtTime(o.slotStart)}.
           </p>
         )}
 
-        <Timeline o={o} />
+        {o.status !== 'cancelled' && <Timeline o={o} />}
 
         <section className="card p-4">
           <h2 className="mb-2 flex items-center gap-1.5 text-sm font-bold">
@@ -151,15 +201,66 @@ export default function OrderDetail() {
             <span>Paid via {o.payMethod === 'upi' ? 'UPI' : 'campus wallet'}</span>
             <span>{inr(o.total)}</span>
           </div>
+          {o.status === 'cancelled' && (
+            <div className="flex justify-between pt-1 text-sm font-semibold text-leaf">
+              <span>Refunded ({Math.round(REFUND_RATE * 100)}%)</span>
+              <span>−{inr(o.refund ?? 0)}</span>
+            </div>
+          )}
         </section>
+
+        {cancellable && (
+          <button onClick={() => setAsking(true)} className="tap w-full rounded-2xl border border-chili/30 py-3 text-sm font-semibold text-chili">
+            Cancel order · get {inr(refund)} back
+          </button>
+        )}
 
         <Link to="/" className="tap block rounded-2xl py-3 text-center text-sm font-semibold text-indigo">
           Back to menu
         </Link>
       </div>
+
+      <Sheet open={asking} onClose={() => setAsking(false)} title="Cancel this order?">
+        <div className="rounded-2xl bg-cream p-4">
+          <div className="flex justify-between text-sm">
+            <span className="text-muted">You paid</span>
+            <span>{inr(o.total)}</span>
+          </div>
+          <div className="mt-1 flex justify-between font-semibold">
+            <span>You get back ({Math.round(REFUND_RATE * 100)}%)</span>
+            <span className="text-leaf">{inr(refund)}</span>
+          </div>
+          <p className="mt-1 text-xs text-muted">{o.payMethod === 'wallet' ? 'Instantly, to your campus wallet' : 'To your UPI account in 1–3 days'}</p>
+        </div>
+        <p className="mt-4 flex gap-2 text-[13px]">
+          <Zap size={16} className="mt-0.5 shrink-0 text-chili" />
+          <span>
+            The kitchen has already planned your food for {fmtTime(o.slotStart)}, so the other half covers it. Your items get flashed on everyone's home
+            screen at <b>{Math.round(DEAL_DISCOUNT * 100)}% off</b> until {fmtTime(collectBy)}, so nothing goes to waste.
+          </span>
+        </p>
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <button onClick={() => setAsking(false)} className="tap rounded-2xl border border-line py-3 font-semibold">
+            Keep order
+          </button>
+          <button
+            onClick={() => {
+              const r = cancelOrder(o.id)
+              setAsking(false)
+              if (!r.ok) return toast("Couldn't cancel", r.error, 'bad')
+              toast(`${inr(r.refund)} refunded`, `${r.deals.length} item${r.deals.length > 1 ? 's' : ''} now flashed at 50% off for other students.`, 'ok')
+            }}
+            className="tap rounded-2xl bg-chili py-3 font-semibold text-white"
+          >
+            Cancel & refund
+          </button>
+        </div>
+      </Sheet>
     </div>
   )
 }
+
+const isActiveStatus = (s: OrderStatus) => s === 'placed' || s === 'preparing' || s === 'ready'
 
 const STEPS: { s: OrderStatus; label: string; icon: ReactNode; at: (o: Order) => number | undefined }[] = [
   { s: 'placed', label: 'Paid & confirmed', icon: <Check size={14} />, at: (o) => o.createdAt },

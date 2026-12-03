@@ -1,10 +1,10 @@
-import { ArrowLeft, Contrast, Flame, Minus, PackageCheck, Plus, Volume2, VolumeX } from 'lucide-react'
+import { ArrowLeft, Contrast, Flame, Minus, PackageCheck, Plus, Volume2, VolumeX, Zap } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { ServingTag, Toggle } from '../../components/ui'
 import { useChange, useNow } from '../../lib/hooks'
 import { blockOf, canteenById, canteensOf, CANTEENS, dishPhoto } from '../../lib/seed'
-import { etaOf, isActive, opsOf, useApp } from '../../lib/store'
+import { etaOf, isActive, isLiveDeal, opsOf, useApp } from '../../lib/store'
 import { fmtDur, fmtTime, MIN, relMin } from '../../lib/time'
 import type { Canteen, Order } from '../../lib/types'
 import { ping, toast, unlockAudio } from '../../lib/ui'
@@ -121,6 +121,7 @@ function KitchenView({ canteen }: { canteen: Canteen }) {
       <main className="mx-auto max-w-7xl px-4 pt-3 pb-24">
         {tab === 'queue' && (
           <>
+            <DealStrip canteenId={canteen.id} t={t} C={C} />
             {!groups.length && (
               <div className="flex flex-col items-center py-12 text-center">
                 <img src="/img/kitchen.webp" alt="" className="mb-5 w-72 rounded-3xl opacity-90" />
@@ -207,6 +208,52 @@ function DelayBar({ C, canteenId }: { C: Theme; canteenId: string }) {
   )
 }
 
+/** Cancelled food still up for grabs: keep cooking it, it has a buyer-in-waiting. */
+function DealStrip({ canteenId, t, C }: { canteenId: string; t: number; C: Theme }) {
+  const allDeals = useApp((s) => s.deals)
+  const deals = allDeals.filter((d) => d.canteenId === canteenId)
+  const orders = useApp((s) => s.orders)
+  if (!deals.length) return null
+  const live = deals.filter((d) => isLiveDeal(d, t))
+  const cancelled = orders.filter((o) => o.canteenId === canteenId && o.status === 'cancelled')
+  const kept = cancelled.reduce((a, o) => a + o.total - (o.refund ?? 0), 0)
+  const resold = deals.reduce((a, d) => a + (d.qty - d.left) * d.dealPrice, 0)
+  const value = cancelled.reduce((a, o) => a + o.total, 0)
+  const wasted = deals.filter((d) => d.status === 'expired').reduce((a, d) => a + d.left, 0)
+  return (
+    <section className={`${C.card} mb-5 p-3`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Zap size={16} className="fill-chili text-chili" />
+        <h2 className="font-display text-lg font-bold">Flash deals</h2>
+        <span className={`text-xs ${C.muted}`}>
+          {cancelled.length} cancelled · recovered ₹{kept + resold} of ₹{value}
+          {wasted ? ` · ${wasted} unsold` : ''}
+        </span>
+      </div>
+      {live.length ? (
+        <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {live.map((d) => (
+            <li key={d.id} className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 ${C.chip}`}>
+              <img src={dishPhoto(d.dishId)} alt="" className="size-9 rounded-lg object-cover" />
+              <div className="min-w-0 flex-1 text-sm">
+                <p className="truncate font-semibold">
+                  {d.left}× {d.name} <span className="font-normal">· ₹{d.dealPrice}</span>
+                </p>
+                <p className={`truncate text-xs ${C.muted}`}>
+                  {d.stage === 'ready' ? `Hold on shelf ${d.shelf}` : `Keep cooking for ${fmtTime(d.slotStart)}`} · {d.qty - d.left} claimed · ends{' '}
+                  {fmtTime(d.expiresAt)}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={`mt-1 text-sm ${C.muted}`}>No live deals. Everything cancelled has been rescued or written off.</p>
+      )}
+    </section>
+  )
+}
+
 function SlotGroup({ canteenId, slot, list, t, C }: { canteenId: string; slot: number; list: Order[]; t: number; C: Theme }) {
   const ops = useApp((s) => opsOf(s.ops, canteenId))
   const total = useApp((s) => s.orders.filter((o) => o.canteenId === canteenId && o.slotStart === slot && o.status !== 'forfeited').length)
@@ -252,9 +299,10 @@ function OrderCard({ o, t, C }: { o: Order; t: number; C: Theme }) {
   return (
     <div className={`${C.card} flex flex-col p-3 ${o.status === 'ready' ? 'opacity-70' : ''}`}>
       <div className="flex items-center gap-2">
-        <span className="font-display text-xl font-extrabold tracking-wide">{o.token}</span>
+        <span className="font-display text-xl font-extrabold tracking-wide whitespace-nowrap">{o.token}</span>
         {isNew && <span className="rounded bg-chili px-1.5 text-[10px] font-bold text-white">NEW</span>}
         {!o.simulated && <span className="rounded bg-indigo px-1.5 text-[10px] font-bold text-white">YOU</span>}
+        {o.dealId && <span className="rounded bg-chili px-1.5 text-[10px] font-bold text-white">DEAL</span>}
         <ServingTag serving={o.serving} />
         <span className={`ml-auto truncate text-xs ${C.muted}`}>{o.userName}</span>
       </div>

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { ArrowLeft, Clock, RotateCcw, Zap } from 'lucide-react'
 import { Link } from 'react-router'
-import { demoCanteenId, runRush } from '../components/DemoPanel'
+import { demoCanteenId, runCancel, runRush } from '../components/DemoPanel'
 import { canteensOf, CANTEENS } from '../lib/seed'
 import { Logo } from '../components/ui'
 import { useNow } from '../lib/hooks'
@@ -43,6 +43,7 @@ export default function Stage() {
           <Btn onClick={() => s.setOps(id, { delayMin: delay ? 0 : 5 })} on={!!delay}>
             Kitchen late
           </Btn>
+          <Btn onClick={runCancel}>Cancel one</Btn>
           <Btn onClick={() => runRush(60)} accent>
             <Zap size={14} /> Rush
           </Btn>

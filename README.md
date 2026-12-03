@@ -25,16 +25,17 @@ The camera QR scanner needs HTTPS, which Vercel gives you.
 2. **Home:** tell it which block your class is in right now (rooms change day to day). Every canteen across the campus blocks is listed and sorted by walking time, each with its open hours, live load and next free pickup slot. Search finds canteens or dishes.
 3. **Canteen:** each canteen has its own menu, prices, stock and kitchen. Each order comes from one canteen; adding items from another canteen asks before starting a new cart.
 4. **Checkout:** choose "Coming from" (block) and "Free at" (now, or when your class ends). It works out when you'll arrive and recommends a 5-minute slot that still has room.
+5. **Cancel and flash deals:** cancelling an order refunds **50%** (instantly to the wallet, or to UPI). Each cancelled item is then flashed on every student's home screen at **50% off** until the original pickup window closes. The first student to pay gets it, and picks it up in the same slot, or from the same shelf if it's already ready. Flash-deal purchases are final sale. Anything unclaimed expires and shows as unsold on the kitchen screen.
 
 ## Screens
 
 | Route | Who | What it shows |
 |---|---|---|
 | `/welcome` | Student | Story slides, campus picker, profile |
-| `/` | Student | "Where's your class?" block picker, canteens sorted by walk time, active orders |
+| `/` | Student | "Where's your class?" block picker, active orders, **flash deals (50% off cancelled food)**, canteens sorted by walk time |
 | `/c/:id` | Student | Canteen menu with real photos, live stock, popular / best-fresh badges |
 | `/checkout` | Student | Coming-from + free-at → arrival time → slot picker with capacity, mock wallet/UPI |
-| `/orders/:id` | Student | Token + QR, canteen + shelf, live timeline, delay-adjusted ETA, warm-shelf countdown |
+| `/orders/:id` | Student | Token + QR, canteen + shelf, live timeline, delay-adjusted ETA, warm-shelf countdown, cancel for 50% refund |
 | `/me` | Student | Campus switcher, wallet, notifications, install, photo credits |
 | `/kitchen/:canteenId` | Staff | Per-canteen queue by slot, batch prep list, stock, slot cap, "running late" broadcast |
 | `/counter/:canteenId` | Staff | QR / token verification (wrong canteen, not ready, duplicate, no-show), handover timer |
@@ -48,6 +49,7 @@ The camera QR scanner needs HTTPS, which Vercel gives you.
 4. **Kitchen late** shifts every waiting student's ETA.
 5. Press **+5 min** a few times. Orders move to Preparing, then Ready, and the student gets a "ready on shelf A1" ping.
 6. On the counter, tap the ⭐ card (or scan the QR with a second phone), then **Handed over**.
+7. Open an order and tap **Cancel order** to get 50% back. Then use **Another student cancels** in the demo panel (or **Cancel one** on `/stage`), and grab the flash deal from the home screen.
 
 ## Mock data
 

@@ -33,6 +33,16 @@ export function runRush(n: number) {
   )
 }
 
+/** Another (simulated) student cancels, so their food shows up as a flash deal. */
+export function runCancel() {
+  const id = demoCanteenId()
+  const r = useApp.getState().simulateCancel(id)
+  if (!r.ok) return toast(`Nothing to cancel at ${canteenById(id)?.name}`, r.error, 'warn')
+  // The student app shows its own "Flash deal" toast; only staff screens need this one.
+  if (!/^\/(kitchen|counter|stage)/.test(location.pathname)) return
+  toast(`A student cancelled at ${canteenById(id)?.name}`, `Refunded ₹${r.refund}. ${r.deals.length} item(s) now on flash deal.`, 'ok')
+}
+
 export function DemoPanel() {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
@@ -119,6 +129,10 @@ export function DemoPanel() {
           </button>
           <button onClick={() => runRush(8)} className="tap mt-2 w-full rounded-xl border border-line px-4 py-2.5 text-sm font-medium">
             Add 8 orders
+          </button>
+          <button onClick={runCancel} className="tap mt-2 w-full rounded-xl border border-chili/30 bg-chili-50 px-4 py-2.5 text-left text-sm font-semibold text-chili">
+            Another student cancels
+            <span className="block text-xs font-normal">50% refund to them, their food flashed at 50% off for you</span>
           </button>
         </Section>
 

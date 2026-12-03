@@ -1,6 +1,7 @@
 import { AlarmClock, ChevronRight, Clock3, Download, Footprints, MapPin, Search, Star, X } from 'lucide-react'
 import { Link } from 'react-router'
 import { useMemo, useState } from 'react'
+import { FlashDeals } from '../../components/FlashDeals'
 import { ScrollRow } from '../../components/ScrollRow'
 import { KindBadge, StatusPill } from '../../components/ui'
 import { BUSY_TONE, useCanteenLive } from '../../lib/canteen'
@@ -93,6 +94,8 @@ export default function Home() {
         })}
         <InstallBanner />
       </div>
+
+      <FlashDeals />
 
       <div className="sticky top-0 z-20 bg-cream/95 px-5 pt-4 pb-2 backdrop-blur">
         <div className="relative">

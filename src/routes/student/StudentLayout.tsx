@@ -15,6 +15,13 @@ export default function StudentLayout() {
       .map((o) => `${o.id}:${o.status}:${o.token}:${o.shelf ?? ''}:${o.canteenId}`)
       .join('|'),
   )
+  const campusId = useApp((s) => s.user?.campusId)
+  const dealSig = useApp((s) =>
+    s.deals
+      .filter((d) => d.status !== 'expired' && canteenById(d.canteenId)?.campusId === campusId)
+      .map((d) => `${d.id}:${d.sellerId === userId ? 'me' : 'other'}:${d.qty - d.left}`)
+      .join('|'),
+  )
   const activeCount = useApp((s) => s.orders.filter((o) => o.userId === userId && isActive(o)).length)
 
   // Watch my orders → in-app toast + system notification on key transitions.
@@ -32,6 +39,30 @@ export default function StudentLayout() {
         void notify(`Your food is ready · ${token}`, `Shelf ${shelf} at ${where}. Kept warm for 10 minutes.`, id)
       }
       if (status === 'forfeited') toast(`${token} wasn't collected`, 'It was released after the 15-minute hold.', 'bad')
+    }
+  })
+
+  // New flash deals from other students, and rescues of my own cancelled food.
+  useChange(dealSig, (prev, next) => {
+    const before = new Map(prev.split('|').filter(Boolean).map((x) => [x.split(':')[0], Number(x.split(':')[2])]))
+    const deals = useApp.getState().deals
+    const fresh: string[] = []
+    for (const row of next.split('|').filter(Boolean)) {
+      const [id, who, sold] = row.split(':')
+      const d = deals.find((x) => x.id === id)
+      if (!d) continue
+      const was = before.get(id)
+      if (was === undefined && who === 'other' && d.status === 'live') fresh.push(id)
+      else if (was !== undefined && who === 'me' && Number(sold) > was) toast(`Someone rescued your ${d.name}`, 'Nothing went to waste.', 'ok')
+    }
+    if (fresh.length) {
+      const first = deals.find((x) => x.id === fresh[0])!
+      ping('new')
+      toast(
+        `Flash deal: ${first.name}${fresh.length > 1 ? ` + ${fresh.length - 1} more` : ''} at 50% off`,
+        `${canteenById(first.canteenId)?.name}. Someone cancelled, first to grab it wins.`,
+        'warn',
+      )
     }
   })
 

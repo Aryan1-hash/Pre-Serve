@@ -109,6 +109,14 @@ function CounterView({ canteen }: { canteen: Canteen }) {
                     body={`${order.token} was picked up at ${order.collectedAt && fmtTime(order.collectedAt)}. Possible duplicate screenshot.`}
                     onClose={() => setToken(null)}
                   />
+                ) : order.status === 'cancelled' ? (
+                  <Result
+                    tone="bad"
+                    icon={<XCircle size={28} />}
+                    title="Cancelled by student"
+                    body={`${order.token} was cancelled at ${order.cancelledAt && fmtTime(order.cancelledAt)} and refunded 50%. Its food is on flash deal. Don't hand it over.`}
+                    onClose={() => setToken(null)}
+                  />
                 ) : order.status === 'forfeited' ? (
                   <Result tone="bad" icon={<XCircle size={28} />} title="Released (no-show)" body="Collected too late. Offer it at the discounted price." onClose={() => setToken(null)} />
                 ) : order.status !== 'ready' ? (

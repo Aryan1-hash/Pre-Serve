@@ -106,6 +106,7 @@ export const STATUS_META: Record<OrderStatus, { label: string; tone: keyof typeo
   ready: { label: 'Ready at shelf', tone: 'ok' },
   collected: { label: 'Collected', tone: 'dark' },
   forfeited: { label: 'Not collected', tone: 'bad' },
+  cancelled: { label: 'Cancelled', tone: 'bad' },
 }
 
 export function StatusPill({ status }: { status: OrderStatus }) {
