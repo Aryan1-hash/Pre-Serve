@@ -1,6 +1,7 @@
 import { AlarmClock, ChevronRight, Clock3, Download, Footprints, MapPin, Search, Star, X } from 'lucide-react'
 import { Link } from 'react-router'
 import { useMemo, useState } from 'react'
+import { ScrollRow } from '../../components/ScrollRow'
 import { KindBadge, StatusPill } from '../../components/ui'
 import { BUSY_TONE, useCanteenLive } from '../../lib/canteen'
 import { useNow } from '../../lib/hooks'
@@ -57,18 +58,18 @@ export default function Home() {
           <p className="font-display text-lg font-bold">Where's your class right now?</p>
         </div>
         <p className="mt-0.5 text-[13px] text-indigo-100">Rooms change day to day. Pick your block and we'll sort canteens by walking time.</p>
-        <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4">
+        <ScrollRow className="-mx-4 mt-3 snap-x gap-2 px-4 [scroll-padding-inline:16px]" barClassName="mx-0">
           {campus.blocks.map((b) => (
             <button
               key={b.id}
               onClick={() => setHere(here === b.id ? null : b.id)}
-              className={`tap shrink-0 rounded-2xl px-3.5 py-2 text-left ${here === b.id ? 'bg-turmeric text-ink' : 'bg-white/10 text-white'}`}
+              className={`tap shrink-0 snap-start rounded-2xl px-3.5 py-2 text-left ${here === b.id ? 'bg-turmeric text-ink' : 'bg-white/10 text-white'}`}
             >
               <span className="block text-sm font-bold">{b.name}</span>
               <span className={`block text-[11px] ${here === b.id ? 'text-ink/70' : 'text-indigo-100'}`}>{b.label}</span>
             </button>
           ))}
-        </div>
+        </ScrollRow>
       </section>
 
       <div className="space-y-3 px-5 pt-3">

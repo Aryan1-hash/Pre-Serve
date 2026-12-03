@@ -2,6 +2,7 @@ import { motion } from 'motion/react'
 import { AlarmClock, ArrowLeft, Check, Footprints, Info, Loader2, ShieldCheck, Sparkles, Wallet } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Navigate, useNavigate } from 'react-router'
+import { ScrollRow } from '../../components/ScrollRow'
 import { DishPhoto, QtyStepper, SERVING_META, ServingIcon, Sheet, VegDot } from '../../components/ui'
 import { useNow } from '../../lib/hooks'
 import { blockOf, campusById, canteenById, walkMin } from '../../lib/seed'
@@ -121,16 +122,16 @@ export default function Checkout() {
           <p className="mb-3 text-[13px] text-muted">Your classroom and free time change every day, so tell us for this order.</p>
 
           <p className="mb-1.5 text-xs font-bold tracking-wider text-muted uppercase">Coming from</p>
-          <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
+          <ScrollRow tone="light" className="-mx-5 gap-2 px-5" barClassName="mx-0">
             {campus.blocks.map((b) => (
               <Chip key={b.id} small on={from === b.id} onClick={() => setFrom(b.id)}>
                 {b.name}
               </Chip>
             ))}
-          </div>
+          </ScrollRow>
 
           <p className="mt-3 mb-1.5 text-xs font-bold tracking-wider text-muted uppercase">Free at</p>
-          <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
+          <ScrollRow tone="light" className="-mx-5 gap-2 px-5" barClassName="mx-0">
             <Chip small on={freeAt === 'now'} onClick={() => setFreeAt('now')}>
               I'm free now
             </Chip>
@@ -139,7 +140,7 @@ export default function Checkout() {
                 {fmtShort(f)}
               </Chip>
             ))}
-          </div>
+          </ScrollRow>
 
           <div className="mt-3 flex items-center gap-2 rounded-xl bg-indigo-50 px-3 py-2.5 text-[13px] text-indigo">
             <Footprints size={15} className="shrink-0" />
