@@ -1,4 +1,4 @@
-import { askGemini } from './_gemini'
+import { askGemini } from './_gemini.js'
 
 // Vercel serverless function: POST /api/ask { query, time, options }
 export default async function handler(req: { method?: string; body?: unknown }, res: { status: (n: number) => { json: (v: unknown) => void } }) {
