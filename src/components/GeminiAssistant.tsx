@@ -153,10 +153,10 @@ export function GeminiAssistant() {
           cartUp ? 'bottom-[calc(156px+env(safe-area-inset-bottom))]' : 'bottom-[calc(84px+env(safe-area-inset-bottom))]'
         }`}
       >
-        <span className="-my-1 -ml-1.5 grid size-8 place-items-center rounded-full bg-paper"><PetuIcon size={26} /></span> Petu
+        <span className="-my-1 -ml-1.5 grid size-8 place-items-center rounded-full bg-paper"><PetuIcon size={26} /></span> Ask Petu
       </button>
 
-      <Sheet open={open} onClose={() => setOpen(false)} title="Petu · your food buddy">
+      <Sheet open={open} onClose={() => setOpen(false)} title="Ask Petu · your food buddy">
         <div className="flex max-h-[62dvh] min-h-[40dvh] flex-col">
           <div className="flex-1 space-y-3 overflow-y-auto pb-3">
             {!msgs.length && (
