@@ -21,9 +21,11 @@ PreServe lets students **pre-order and pay** from their phone into a **5-minute 
 
 ## Ask Petu: speak or type your order, get a ready-to-pay cart
 
-**Petu** is PreServe's chubby, always-hungry food buddy, powered by **Google Gemini**. A floating **Ask Petu** button sits on every student screen. Tap it and say or type what you want, with a budget if you have one: "2 samosa aur ek chai, 60 ke andar". Hinglish is fine.
+**Petu** is PreServe's chubby, always-hungry food buddy, powered by **Google Gemini**. A floating **Ask Petu** button sits on every student screen (except checkout). Tap it and say or type what you want, with a budget if you have one: "2 samosa aur ek chai, 60 ke andar". Hinglish is fine.
 
 PreServe sends **Google Gemini** the live state of every canteen on your campus: which are open right now, every dish with price, stock and prep time, and the walking time from the block you're in. Gemini picks the nearest canteen that has everything within your budget and **fills your cart**, so you just tap Checkout and pay. It never pays on its own.
+
+Petu also answers questions about your own orders, using your real order data: "mera order ready hua?", "which shelf?", "kitna refund mila?". It gives the status in plain words, minutes left, the shelf and counter once it's ready, the collect-by time, and the refund if you cancelled. If you haven't ordered, it says so and offers to help.
 
 When it can't find a perfect match:
 - **Over budget:** it shows the closest match with how much over it is ("₹30 over") and an **Add anyway** button, plus alternatives that fit.
