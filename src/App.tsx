@@ -12,6 +12,7 @@ import Orders from './routes/student/Orders'
 import OrderDetail from './routes/student/OrderDetail'
 import Me from './routes/student/Me'
 import Welcome from './routes/student/Welcome'
+import CanteenPage from './routes/student/CanteenPage'
 
 const Kitchen = lazy(() => import('./routes/staff/Kitchen'))
 const Counter = lazy(() => import('./routes/staff/Counter'))
@@ -46,14 +47,15 @@ const router = createBrowserRouter([
         element: <RequireUser />,
         children: [
           { path: '/', element: <Home /> },
+          { path: '/c/:id', element: <CanteenPage /> },
           { path: '/checkout', element: <Checkout /> },
           { path: '/orders', element: <Orders /> },
           { path: '/orders/:id', element: <OrderDetail /> },
           { path: '/me', element: <Me /> },
         ],
       },
-      { path: '/kitchen', element: <Kitchen /> },
-      { path: '/counter', element: <Counter /> },
+      { path: '/kitchen/:canteenId?', element: <Kitchen /> },
+      { path: '/counter/:canteenId?', element: <Counter /> },
       { path: '/stage', element: <Stage /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],

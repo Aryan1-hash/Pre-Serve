@@ -1,19 +1,22 @@
-import { Bell, CalendarClock, ChefHat, Download, LogOut, ScanLine, Wallet } from 'lucide-react'
+import { Bell, Camera, ChefHat, ChevronRight, Download, LogOut, MapPin, ScanLine, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { Toggle } from '../../components/ui'
-import { useNow } from '../../lib/hooks'
-import { MINUTES_SAVED_PER_ORDER, TIMETABLE } from '../../lib/seed'
+import { Sheet, Toggle } from '../../components/ui'
+import { PHOTO_CREDITS } from '../../lib/photoCredits'
+import { campusById, DISHES, MINUTES_SAVED_PER_ORDER } from '../../lib/seed'
 import { useApp } from '../../lib/store'
 import { inr, isIOS, toast, useInstall } from '../../lib/ui'
+import { campusInitials, CampusList } from './Welcome'
 
 export default function Me() {
   const user = useApp((s) => s.user)!
   const orders = useApp((s) => s.orders).filter((o) => o.userId === user.id)
   const signOut = useApp((s) => s.signOut)
+  const setCampus = useApp((s) => s.setCampus)
   const { evt, installed } = useInstall()
   const [perm, setPerm] = useState(() => ('Notification' in window ? Notification.permission : 'denied'))
-  useNow(60_000)
+  const [sheet, setSheet] = useState<'campus' | 'credits' | null>(null)
+  const campus = campusById(user.campusId)!
 
   const collected = orders.filter((o) => o.status === 'collected')
   const saved = collected.length * MINUTES_SAVED_PER_ORDER
@@ -22,22 +25,33 @@ export default function Me() {
   return (
     <div className="px-5 pt-[max(18px,env(safe-area-inset-top))]">
       <div className="flex items-center gap-4">
-        <div className="grid size-16 place-items-center rounded-full bg-indigo font-display text-2xl font-bold text-white">{user.name[0]}</div>
-        <div>
-          <h1 className="font-display text-2xl font-extrabold">{user.name}</h1>
+        <div className="grid size-16 shrink-0 place-items-center rounded-full bg-indigo font-display text-2xl font-bold text-white">{user.name[0]}</div>
+        <div className="min-w-0">
+          <h1 className="truncate font-display text-2xl font-extrabold">{user.name}</h1>
           <p className="text-sm text-muted">
-            {user.roll} · {user.dept}
+            Reg. no. {user.regNo} · {user.dept}
           </p>
         </div>
       </div>
 
-      <div className="mt-5 grid grid-cols-3 gap-2">
+      <button onClick={() => setSheet('campus')} className="card tap mt-4 flex w-full items-center gap-3 p-3.5 text-left">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-indigo-50 font-display font-bold text-indigo">{campusInitials(campus.name)}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold">{campus.name}</span>
+          <span className="flex items-center gap-1 text-xs text-muted">
+            <MapPin size={11} /> {campus.city}
+          </span>
+        </span>
+        <span className="text-xs font-semibold text-indigo">Change</span>
+      </button>
+
+      <div className="mt-3 grid grid-cols-3 gap-2">
         <Stat big={`${saved}m`} label="Time saved" accent />
         <Stat big={String(collected.length)} label="Meals picked up" />
         <Stat big={avgHand ? `${avgHand.toFixed(0)}s` : '–'} label="Avg. pickup" />
       </div>
 
-      <div className="card mt-4 flex items-center gap-3 p-4">
+      <div className="card mt-3 flex items-center gap-3 p-4">
         <Wallet className="text-indigo" />
         <div className="flex-1">
           <p className="text-sm text-muted">Campus wallet</p>
@@ -54,7 +68,7 @@ export default function Me() {
         </button>
       </div>
 
-      <section className="card mt-4 divide-y divide-line">
+      <section className="card mt-3 divide-y divide-line">
         <div className="flex items-center gap-3 p-4">
           <Bell size={20} className="text-indigo" />
           <div className="flex-1">
@@ -87,21 +101,14 @@ export default function Me() {
             </div>
           </button>
         )}
-      </section>
-
-      <section className="card mt-4 p-4">
-        <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold">
-          <CalendarClock size={18} className="text-indigo" /> Your break timetable
-        </h2>
-        {TIMETABLE.map((b) => (
-          <div key={b.label} className="flex justify-between border-t border-line py-2 text-sm first-of-type:border-0">
-            <span>{b.label}</span>
-            <span className="font-medium tabular-nums">
-              {b.start}–{b.end}
-            </span>
+        <button onClick={() => setSheet('credits')} className="flex w-full items-center gap-3 p-4 text-left">
+          <Camera size={20} className="text-indigo" />
+          <div className="flex-1">
+            <p className="text-sm font-semibold">Photo credits</p>
+            <p className="text-xs text-muted">Food photos from Wikimedia Commons</p>
           </div>
-        ))}
-        <p className="mt-1 text-xs text-muted">Mock data. The real app would sync this from the college ERP.</p>
+          <ChevronRight size={18} className="text-muted" />
+        </button>
       </section>
 
       <section className="mt-4">
@@ -119,6 +126,39 @@ export default function Me() {
       <button onClick={signOut} className="tap mt-6 mb-4 flex w-full items-center justify-center gap-2 py-3 text-sm font-semibold text-chili">
         <LogOut size={16} /> Sign out
       </button>
+
+      <Sheet open={sheet === 'campus'} onClose={() => setSheet(null)} title="Change campus">
+        <p className="mb-3 text-sm text-muted">Switching clears your cart. Past orders stay in your history.</p>
+        <CampusList
+          value={user.campusId}
+          onPick={(id) => {
+            if (id !== user.campusId) {
+              setCampus(id)
+              toast('Campus changed', campusById(id)?.name, 'ok')
+            }
+            setSheet(null)
+          }}
+        />
+      </Sheet>
+
+      <Sheet open={sheet === 'credits'} onClose={() => setSheet(null)} title="Photo credits">
+        <p className="mb-3 text-sm text-muted">Food photos are from Wikimedia Commons, used under their Creative Commons licenses. Tap any to see the original.</p>
+        <ul className="divide-y divide-line text-sm">
+          {Object.entries(PHOTO_CREDITS).map(([id, c]) => (
+            <li key={id} className="py-2">
+              <a href={c.page} target="_blank" rel="noreferrer" className="flex items-center gap-3">
+                <img src={`/food/${id}.webp`} alt="" className="size-10 rounded-lg object-cover" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">{DISHES.find((d) => d.id === id)?.name ?? id}</span>
+                  <span className="block truncate text-xs text-muted">
+                    {c.author || 'Unknown'} · {c.license}
+                  </span>
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
     </div>
   )
 }

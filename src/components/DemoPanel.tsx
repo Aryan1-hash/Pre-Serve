@@ -2,24 +2,32 @@ import { ChefHat, Clock, ExternalLink, FlaskConical, MonitorSmartphone, RotateCc
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useNow } from '../lib/hooks'
-import { useApp } from '../lib/store'
+import { canteenById, canteensOf, CANTEENS } from '../lib/seed'
+import { opsOf, useApp } from '../lib/store'
 import { fmtTime, todayAt } from '../lib/time'
 import { toast } from '../lib/ui'
 import { Sheet, Toggle } from './ui'
 
 const PRESETS = [
-  { at: '10:40', label: 'Before short break' },
-  { at: '12:38', label: 'Before lunch' },
-  { at: '12:58', label: 'Bell about to ring' },
+  { at: '10:40', label: 'Mid-morning' },
+  { at: '12:38', label: 'Before lunch rush' },
+  { at: '12:58', label: 'Class about to end' },
   { at: '13:04', label: 'Pickup time' },
-  { at: '15:12', label: 'Before tea break' },
+  { at: '17:40', label: 'Before night canteen' },
 ]
 
+/** Canteen the demo tools act on: last used by staff/orders, else the first on the user's campus. */
+export function demoCanteenId() {
+  const s = useApp.getState()
+  return canteenById(s.focusCanteenId ?? undefined)?.id ?? canteensOf(s.user?.campusId)[0]?.id ?? CANTEENS[0].id
+}
+
 export function runRush(n: number) {
-  const r = useApp.getState().simulateRush(n)
-  if (!r.placed) return toast('No open slots right now', 'Jump the clock to before a break first.', 'warn')
+  const id = demoCanteenId()
+  const r = useApp.getState().simulateRush(id, n)
+  if (!r.placed) return toast(`No open slots at ${canteenById(id)?.name}`, 'It may be closed now. Jump the clock or pick another canteen.', 'warn')
   toast(
-    `${r.placed} orders landed in seconds`,
+    `${r.placed} orders hit ${canteenById(id)?.name}`,
     `Throttling moved ${r.rerouted} to later slots${r.rejected ? `, ${r.rejected} turned away` : ''}. The kitchen never gets more than the slot cap.`,
     'ok',
   )
@@ -30,9 +38,10 @@ export function DemoPanel() {
   const { pathname } = useLocation()
   const t = useNow()
   const s = useApp()
-  const student = !['/kitchen', '/counter', '/stage', '/welcome'].includes(pathname)
+  const student = !/^\/(kitchen|counter|stage|welcome)/.test(pathname)
   const live = Math.abs(s.clockOffset) < 2000
-  const cartUp = pathname === '/' && s.cart.length > 0
+  const demoId = demoCanteenId()
+  const cartUp = pathname.startsWith('/c/') && s.cart.length > 0
 
   return (
     <>
@@ -89,11 +98,23 @@ export function DemoPanel() {
         </Section>
 
         <Section icon={<Zap size={15} />} title="Stress test">
+          <select
+            value={demoId}
+            onChange={(e) => s.setFocus(e.target.value)}
+            aria-label="Demo canteen"
+            className="mb-2 w-full rounded-xl border border-line bg-cream px-3 py-2.5 text-sm font-semibold outline-none"
+          >
+            {(s.user ? canteensOf(s.user.campusId) : CANTEENS).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
           <button
             onClick={() => runRush(60)}
             className="tap w-full rounded-2xl bg-turmeric px-4 py-3 text-left font-semibold text-ink"
           >
-            Simulate the 1 PM rush
+            Simulate a class-change rush
             <span className="block text-xs font-normal">60 students order at once. Watch the throttling.</span>
           </button>
           <button onClick={() => runRush(8)} className="tap mt-2 w-full rounded-xl border border-line px-4 py-2.5 text-sm font-medium">
@@ -110,8 +131,8 @@ export function DemoPanel() {
               {[0, 5, 10].map((d) => (
                 <button
                   key={d}
-                  onClick={() => s.setSettings({ delayMin: d })}
-                  className={`tap rounded-lg px-2.5 py-1.5 text-xs font-bold ${s.settings.delayMin === d ? 'bg-ink text-white' : 'bg-cream'}`}
+                  onClick={() => s.setOps(demoId, { delayMin: d })}
+                  className={`tap rounded-lg px-2.5 py-1.5 text-xs font-bold ${opsOf(s.ops, demoId).delayMin === d ? 'bg-ink text-white' : 'bg-cream'}`}
                 >
                   {d ? `+${d}` : 'On time'}
                 </button>
@@ -176,7 +197,7 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 
 function ViewLink({ to, icon, label, onGo }: { to: string; icon: ReactNode; label: string; onGo: () => void }) {
   const { pathname } = useLocation()
-  const active = to === '/' ? !['/kitchen', '/counter', '/stage'].includes(pathname) : pathname === to
+  const active = to === '/' ? !/^\/(kitchen|counter|stage)/.test(pathname) : pathname.startsWith(to)
   return (
     <Link
       to={to}

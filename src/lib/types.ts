@@ -1,26 +1,69 @@
-export type Category = 'meals' | 'quick' | 'snacks' | 'drinks'
+export type Category = 'meals' | 'south' | 'quick' | 'snacks' | 'sweets' | 'drinks'
 
-export interface MenuItem {
+/** A dish in the shared catalog (photo + description). */
+export interface Dish {
   id: string
   name: string
   desc: string
-  price: number
   category: Category
-  emoji: string
   prepMin: number
-  stock: number
   veg: boolean
-  popular?: boolean
   /** Items that degrade fast (deck slide 18: crispy dosas, tea). */
   bestFresh?: boolean
+}
+
+/** A dish as sold by one canteen (own price + live stock). */
+export interface MenuItem extends Dish {
+  /** `${canteenId}~${dishId}` */
+  id: string
+  dishId: string
+  canteenId: string
+  price: number
+  stock: number
+  popular?: boolean
+}
+
+export interface Block {
+  id: string
+  name: string
+  label: string
+  /** Rough position on campus in metres, used for walking time. */
+  x: number
+  y: number
+}
+
+export interface Campus {
+  id: string
+  name: string
+  city: string
+  blocks: Block[]
+}
+
+export interface Canteen {
+  id: string
+  campusId: string
+  blockId: string
+  name: string
+  tagline: string
+  tags: string[]
+  cover: string
+  opens: string
+  closes: string
+  rating: number
+}
+
+/** Live, kitchen-controlled settings per canteen. */
+export interface CanteenOps {
+  slotCap: number
+  delayMin: number
 }
 
 export type OrderStatus = 'placed' | 'preparing' | 'ready' | 'collected' | 'forfeited'
 
 export interface OrderLine {
   itemId: string
+  dishId: string
   name: string
-  emoji: string
   qty: number
   price: number
 }
@@ -30,9 +73,10 @@ export type PayMethod = 'wallet' | 'upi'
 export interface Order {
   id: string
   token: string
+  canteenId: string
   userId: string
   userName: string
-  roll: string
+  regNo: string
   lines: OrderLine[]
   total: number
   /** Start of the 5-minute pickup block (demo-clock ms). */
@@ -52,32 +96,23 @@ export interface Order {
 }
 
 export interface Settings {
-  slotCap: number
-  slotMinutes: number
   leadMin: number
-  delayMin: number
+  slotMinutes: number
   autoKitchen: boolean
   sound: boolean
   highContrast: boolean
-  canteenName: string
 }
 
 export interface User {
   id: string
   name: string
-  roll: string
+  regNo: string
   dept: string
-  walkMin: number
+  campusId: string
   wallet: number
 }
 
 export interface CartLine {
   itemId: string
   qty: number
-}
-
-export interface Break {
-  label: string
-  start: number
-  end: number
 }

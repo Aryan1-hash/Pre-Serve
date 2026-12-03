@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 import { Empty, StatusPill } from '../../components/ui'
+import { canteenById, dishPhoto } from '../../lib/seed'
 import { etaOf, isActive, useApp } from '../../lib/store'
 import { fmtTime } from '../../lib/time'
 import type { Order } from '../../lib/types'
@@ -29,7 +30,7 @@ export default function Orders() {
 }
 
 function Group({ title, orders }: { title: string; orders: Order[] }) {
-  const settings = useApp((s) => s.settings)
+  const ops = useApp((s) => s.ops)
   return (
     <section className="mt-5">
       <h2 className="mb-2 text-xs font-bold tracking-wider text-muted uppercase">{title}</h2>
@@ -38,9 +39,7 @@ function Group({ title, orders }: { title: string; orders: Order[] }) {
           <Link key={o.id} to={`/orders/${o.id}`} className="card tap flex items-center gap-3 p-3.5">
             <div className="flex -space-x-2 text-2xl">
               {o.lines.slice(0, 2).map((l) => (
-                <span key={l.itemId} className="grid size-11 place-items-center rounded-full bg-cream ring-2 ring-paper">
-                  {l.emoji}
-                </span>
+                <img key={l.itemId} src={dishPhoto(l.dishId)} alt="" className="size-11 rounded-full object-cover ring-2 ring-paper" />
               ))}
             </div>
             <div className="min-w-0 flex-1">
@@ -49,7 +48,7 @@ function Group({ title, orders }: { title: string; orders: Order[] }) {
                 <StatusPill status={o.status} />
               </div>
               <p className="truncate text-[13px] text-muted">
-                {isActive(o) ? `Pickup ${fmtTime(etaOf(o, settings))}` : new Date(o.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}{' '}
+                {canteenById(o.canteenId)?.name} · {isActive(o) ? `Pickup ${fmtTime(etaOf(o, ops))}` : new Date(o.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}{' '}
                 · {inr(o.total)}
               </p>
             </div>

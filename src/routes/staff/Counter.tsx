@@ -2,15 +2,23 @@ import { AnimatePresence, motion } from 'motion/react'
 import { AlertTriangle, ArrowLeft, Camera, CameraOff, CheckCircle2, Clock, Hand, XCircle } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Logo } from '../../components/ui'
+import { blockOf, canteenById, dishPhoto } from '../../lib/seed'
+import type { Canteen } from '../../lib/types'
+import { CanteenSwitcher, useStaffCanteen } from './Kitchen'
 import { useNow } from '../../lib/hooks'
 import { etaOf, useApp } from '../../lib/store'
 import { fmtTime } from '../../lib/time'
 import { ping, toast } from '../../lib/ui'
 
 export default function Counter() {
+  const { canteen, redirect } = useStaffCanteen('/counter')
+  if (!canteen) return redirect
+  return <CounterView key={canteen.id} canteen={canteen} />
+}
+
+function CounterView({ canteen }: { canteen: Canteen }) {
   const orders = useApp((s) => s.orders)
-  const settings = useApp((s) => s.settings)
+  const ops = useApp((s) => s.ops)
   const collect = useApp((s) => s.collect)
   const t = useNow(200)
   const [token, setToken] = useState<string | null>(null)
@@ -19,8 +27,8 @@ export default function Counter() {
   const [camOn, setCamOn] = useState(false)
 
   const order = token ? orders.find((o) => o.token === token) : undefined
-  const ready = orders.filter((o) => o.status === 'ready').sort((a, b) => (a.readyAt ?? 0) - (b.readyAt ?? 0))
-  const done = orders.filter((o) => o.status === 'collected' && o.handoverMs)
+  const ready = orders.filter((o) => o.canteenId === canteen.id && o.status === 'ready').sort((a, b) => (a.readyAt ?? 0) - (b.readyAt ?? 0))
+  const done = orders.filter((o) => o.canteenId === canteen.id && o.status === 'collected' && o.handoverMs)
   const avg = done.length ? done.reduce((a, o) => a + (o.handoverMs ?? 0), 0) / done.length / 1000 : 0
   const under15 = done.length ? Math.round((done.filter((o) => (o.handoverMs ?? 0) < 15000).length / done.length) * 100) : 0
 
@@ -48,10 +56,8 @@ export default function Counter() {
           <Link to="/" aria-label="Back to student app" className="tap grid size-9 place-items-center rounded-full">
             <ArrowLeft size={20} />
           </Link>
-          <div className="flex-1">
-            <Logo size={26} />
-            <p className="text-xs text-muted">Grab & Go counter · {settings.canteenName}</p>
-          </div>
+          <CanteenSwitcher canteen={canteen} base="/counter" />
+          <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo">Grab & Go</span>
         </div>
         <div className="mx-auto mt-3 grid max-w-5xl grid-cols-3 gap-2">
           <Kpi n={avg ? `${avg.toFixed(1)}s` : '–'} label="Avg handover" accent />
@@ -86,6 +92,14 @@ export default function Counter() {
               <motion.div key={token + verifiedAt} initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ opacity: 0 }}>
                 {!order ? (
                   <Result tone="bad" icon={<XCircle size={28} />} title={`No order ${token}`} body="Check the token on the student's screen." onClose={() => setToken(null)} />
+                ) : order.canteenId !== canteen.id ? (
+                  <Result
+                    tone="warn"
+                    icon={<AlertTriangle size={28} />}
+                    title="Wrong canteen"
+                    body={`${order.token} is for ${canteenById(order.canteenId)?.name} (${blockOf(canteenById(order.canteenId)!).name}). Point the student there.`}
+                    onClose={() => setToken(null)}
+                  />
                 ) : order.status === 'collected' ? (
                   <Result
                     tone="bad"
@@ -101,7 +115,7 @@ export default function Counter() {
                     tone="warn"
                     icon={<Clock size={28} />}
                     title="Not ready yet"
-                    body={`${order.userName}'s order is ${order.status === 'preparing' ? 'cooking' : 'queued'}. Expected ${fmtTime(etaOf(order, settings))}.`}
+                    body={`${order.userName}'s order is ${order.status === 'preparing' ? 'cooking' : 'queued'}. Expected ${fmtTime(etaOf(order, ops))}.`}
                     onClose={() => setToken(null)}
                   />
                 ) : (
@@ -113,7 +127,7 @@ export default function Counter() {
                         </p>
                         <p className="mt-1 font-display text-5xl font-extrabold">Shelf {order.shelf}</p>
                         <p className="mt-1 text-sm opacity-90">
-                          {order.userName} · {order.roll}
+                          {order.userName} · {order.regNo}
                         </p>
                       </div>
                       <span className="rounded-full bg-black/20 px-3 py-1 font-display text-lg font-bold tabular-nums">
@@ -122,8 +136,8 @@ export default function Counter() {
                     </div>
                     <ul className="bg-black/10 px-5 py-3 text-[15px]">
                       {order.lines.map((l) => (
-                        <li key={l.itemId}>
-                          {l.emoji} <b>{l.qty}×</b> {l.name}
+                        <li key={l.itemId} className="flex items-center gap-2 py-0.5">
+                          <img src={dishPhoto(l.dishId)} alt="" className="size-7 rounded-md object-cover" /> <b>{l.qty}×</b> {l.name}
                         </li>
                       ))}
                     </ul>

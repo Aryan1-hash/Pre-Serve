@@ -1,16 +1,19 @@
 import type { ReactNode } from 'react'
 import { ArrowLeft, Clock, RotateCcw, Zap } from 'lucide-react'
 import { Link } from 'react-router'
-import { runRush } from '../components/DemoPanel'
+import { demoCanteenId, runRush } from '../components/DemoPanel'
+import { canteensOf, CANTEENS } from '../lib/seed'
 import { Logo } from '../components/ui'
 import { useNow } from '../lib/hooks'
-import { useApp } from '../lib/store'
+import { opsOf, useApp } from '../lib/store'
 import { fmtTime, todayAt } from '../lib/time'
 
 /** Presenter view: student, kitchen and counter live side by side (same-origin iframes share state). */
 export default function Stage() {
   const t = useNow()
   const s = useApp()
+  const id = demoCanteenId()
+  const delay = opsOf(s.ops, id).delayMin
   return (
     <div className="flex h-dvh flex-col bg-ink text-white">
       <header className="flex flex-wrap items-center gap-2 px-4 py-3">
@@ -23,13 +26,25 @@ export default function Stage() {
           <span className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 font-display font-bold tabular-nums">
             <Clock size={15} className="text-turmeric" /> {fmtTime(t)}
           </span>
+          <select
+            value={id}
+            onChange={(e) => s.setFocus(e.target.value)}
+            aria-label="Canteen"
+            className="rounded-full bg-white/10 px-3 py-1.5 text-sm font-semibold outline-none"
+          >
+            {(s.user ? canteensOf(s.user.campusId) : CANTEENS).map((c) => (
+              <option key={c.id} value={c.id} className="text-ink">
+                {c.name}
+              </option>
+            ))}
+          </select>
           <Btn onClick={() => s.setClock(todayAt('12:38'))}>12:38</Btn>
           <Btn onClick={() => s.shiftClock(5)}>+5 min</Btn>
-          <Btn onClick={() => s.setSettings({ delayMin: s.settings.delayMin ? 0 : 5 })} on={!!s.settings.delayMin}>
+          <Btn onClick={() => s.setOps(id, { delayMin: delay ? 0 : 5 })} on={!!delay}>
             Kitchen late
           </Btn>
           <Btn onClick={() => runRush(60)} accent>
-            <Zap size={14} /> 1 PM rush
+            <Zap size={14} /> Rush
           </Btn>
           <Btn onClick={() => confirm('Reset demo data?') && s.resetDemo()}>
             <RotateCcw size={14} />
@@ -38,8 +53,8 @@ export default function Stage() {
       </header>
       <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto px-4 pb-4">
         <Frame src="/" label="Student" w={390} />
-        <Frame src="/kitchen" label="Kitchen tablet" grow />
-        <Frame src="/counter" label="Pickup counter" w={390} />
+        <Frame src={`/kitchen/${id}`} label="Kitchen tablet" grow />
+        <Frame src={`/counter/${id}`} label="Pickup counter" w={390} />
       </div>
     </div>
   )

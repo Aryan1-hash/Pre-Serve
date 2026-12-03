@@ -2,8 +2,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Minus, Plus, X } from 'lucide-react'
 import QRCode from 'qrcode'
 import { useEffect, useState, type ReactNode } from 'react'
-import { CATEGORY_TINT } from '../lib/seed'
-import type { MenuItem, OrderStatus } from '../lib/types'
+import { dishPhoto } from '../lib/seed'
+import type { OrderStatus } from '../lib/types'
 
 export function Logo({ size = 32, withText = true, light = false }: { size?: number; withText?: boolean; light?: boolean }) {
   return (
@@ -29,15 +29,19 @@ export function VegDot({ veg }: { veg: boolean }) {
   )
 }
 
-export function ItemArt({ item, size = 64 }: { item: Pick<MenuItem, 'emoji' | 'category'>; size?: number }) {
+/** Real food photo (Wikimedia Commons), square-cropped. */
+export function DishPhoto({ dishId, size = 64, className = '' }: { dishId: string; size?: number; className?: string }) {
   return (
-    <div
-      className="grid shrink-0 place-items-center rounded-2xl"
-      style={{ width: size, height: size, background: CATEGORY_TINT[item.category], fontSize: size * 0.52 }}
-      aria-hidden
-    >
-      {item.emoji}
-    </div>
+    <img
+      src={dishPhoto(dishId)}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      width={size}
+      height={size}
+      className={`shrink-0 rounded-2xl bg-line object-cover ${className}`}
+      style={{ width: size, height: size }}
+    />
   )
 }
 

@@ -19,37 +19,50 @@ Push the repo and import it on Vercel. The `vercel.json` sets the framework, the
 
 The camera QR scanner needs HTTPS, which Vercel gives you.
 
+## How it works
+
+1. **Onboarding:** pick your **campus** (multi-college), then enter your name, **registration number** and department.
+2. **Home:** tell it which block your class is in right now (rooms change day to day). Every canteen across the campus blocks is listed and sorted by walking time, each with its open hours, live load and next free pickup slot. Search finds canteens or dishes.
+3. **Canteen:** each canteen has its own menu, prices, stock and kitchen. Each order comes from one canteen; adding items from another canteen asks before starting a new cart.
+4. **Checkout:** choose "Coming from" (block) and "Free at" (now, or when your class ends). It works out when you'll arrive and recommends a 5-minute slot that still has room.
+
 ## Screens
 
 | Route | Who | What it shows |
 |---|---|---|
-| `/welcome` | Student | 3-screen story (deck art) + mock sign-up |
-| `/` | Student | Next-break card ("order by 12:50 → grab at 1:05"), live stock badges, menu, cart |
-| `/checkout` | Student | Slot picker with live capacity bars and a recommended slot, wallet/UPI mock pay |
-| `/orders/:id` | Student | Token + QR, live status timeline, delay-adjusted ETA, warm-shelf countdown, no-show policy |
-| `/me` | Student | Time saved, wallet, notifications, install, timetable |
-| `/kitchen` | Staff | Orders grouped by pickup slot, one-tap Start → Ready, batch prep list, stock, slot cap, "running late" broadcast, audio pings, high-contrast mode |
-| `/counter` | Staff | QR scan / manual token, verification (not ready / already collected / no-show), handover timer + average |
-| `/stage` | Presenter | Student + Kitchen + Counter side by side, live-synced |
+| `/welcome` | Student | Story slides, campus picker, profile |
+| `/` | Student | "Where's your class?" block picker, canteens sorted by walk time, active orders |
+| `/c/:id` | Student | Canteen menu with real photos, live stock, popular / best-fresh badges |
+| `/checkout` | Student | Coming-from + free-at → arrival time → slot picker with capacity, mock wallet/UPI |
+| `/orders/:id` | Student | Token + QR, canteen + shelf, live timeline, delay-adjusted ETA, warm-shelf countdown |
+| `/me` | Student | Campus switcher, wallet, notifications, install, photo credits |
+| `/kitchen/:canteenId` | Staff | Per-canteen queue by slot, batch prep list, stock, slot cap, "running late" broadcast |
+| `/counter/:canteenId` | Staff | QR / token verification (wrong canteen, not ready, duplicate, no-show), handover timer |
+| `/stage` | Presenter | Student + Kitchen + Counter side by side for the chosen canteen |
 
 ## Demo script (about 3 min)
 
-1. Open `/stage` on a laptop, or use the floating **🧪 clock button** on a phone.
-2. The clock starts at **12:38 PM**, before lunch. As a student, add a dosa and chai, then pick the **BEST** slot and pay.
-3. Hit **1 PM rush** to drop 60 orders in at once. The toast shows how many the throttling engine pushed to later slots, and the kitchen's prep list aggregates them ("×6 Samosa").
-4. Click **Kitchen late** and the student's ETA shifts instantly.
-5. Jump to **1:04 PM** (or press +5 min). Auto-kitchen moves orders to Preparing, then Ready, and the student gets a "Ready on shelf A1" ping.
-6. On the counter, tap the student's card (or scan the QR with a second phone), then press **Handed over**. The handover time is recorded, which is the pilot metric from the deck.
-7. Use **Reset demo data** in the demo panel between runs.
+1. Open `/stage` on a laptop, or use the floating **🧪 clock button** on a phone. The clock starts at **12:38 PM**.
+2. As a student: pick a block → open **Dakshin Express** → add a dosa and filter coffee → set "Free at 1:00" → take the **BEST** slot → pay.
+3. **Rush** drops 60 orders on the selected canteen. The toast shows how many the throttling engine moved to later slots, and the prep list adds them up.
+4. **Kitchen late** shifts every waiting student's ETA.
+5. Press **+5 min** a few times. Orders move to Preparing, then Ready, and the student gets a "ready on shelf A1" ping.
+6. On the counter, tap the ⭐ card (or scan the QR with a second phone), then **Handed over**.
+
+## Mock data
+
+- 3 campuses, 4–5 blocks each, 9 canteens with their own hours, menus and prices (`src/lib/seed.ts`). Block positions drive walking times.
+- **Food photos** are real photos from Wikimedia Commons under CC licenses, stored in `public/food/`. Attribution is in `src/lib/photoCredits.ts` and in-app under **Me → Photo credits**.
 
 ## Code map
 
 ```
 src/lib/store.ts   ← the mock "backend": every action = a future API call
-src/lib/time.ts    ← timetable → breaks → 5-min slots, demo clock
-src/lib/seed.ts    ← mock menu, timetable, names, settings
+src/lib/time.ts    ← canteen hours → 5-min slots, demo clock
+src/lib/seed.ts    ← campuses, blocks, canteens, dish catalog, walk times
+src/lib/canteen.ts ← live canteen status (open, load, next slot, walk)
 src/routes/student ← student app
-src/routes/staff   ← kitchen + counter
+src/routes/staff   ← kitchen + counter (per canteen)
 src/routes/Stage   ← presenter split view
 ```
 

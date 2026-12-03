@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import { motion } from 'motion/react'
-import { AlarmClock, ArrowLeft, Check, ChefHat, Flame, PackageCheck, Receipt, SunMedium } from 'lucide-react'
+import { AlarmClock, ArrowLeft, Check, MapPin, ChefHat, Flame, PackageCheck, Receipt, SunMedium } from 'lucide-react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { QrCode, StatusPill } from '../../components/ui'
 import { useNow } from '../../lib/hooks'
-import { MINUTES_SAVED_PER_ORDER } from '../../lib/seed'
-import { etaOf, NO_SHOW_MIN, useApp, WARM_MIN } from '../../lib/store'
+import { blockOf, canteenById, dishPhoto, MINUTES_SAVED_PER_ORDER } from '../../lib/seed'
+import { etaOf, NO_SHOW_MIN, opsOf, useApp, WARM_MIN } from '../../lib/store'
 import { fmtDur, fmtTime, MIN, relMin } from '../../lib/time'
 import type { Order, OrderStatus } from '../../lib/types'
 import { inr } from '../../lib/ui'
@@ -15,11 +15,15 @@ export default function OrderDetail() {
   const nav = useNavigate()
   const o = useApp((s) => s.orders.find((x) => x.id === id))
   const settings = useApp((s) => s.settings)
+  const allOps = useApp((s) => s.ops)
   const t = useNow()
   if (!o) return <Navigate to="/orders" replace />
 
-  const eta = etaOf(o, settings)
-  const collectBy = o.slotStart + (settings.slotMinutes + NO_SHOW_MIN + settings.delayMin) * MIN
+  const ops = opsOf(allOps, o.canteenId)
+  const canteen = canteenById(o.canteenId)!
+  const block = blockOf(canteen)
+  const eta = etaOf(o, allOps)
+  const collectBy = o.slotStart + (settings.slotMinutes + NO_SHOW_MIN + ops.delayMin) * MIN
   const warmLeft = (o.readyAt ?? t) + WARM_MIN * MIN - t
 
   return (
@@ -33,6 +37,15 @@ export default function OrderDetail() {
       </header>
 
       <div className="space-y-4 px-5">
+        <div className="card flex items-center gap-3 p-3">
+          <img src={dishPhoto(canteen.cover)} alt="" className="size-12 rounded-xl object-cover" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-semibold">{canteen.name}</p>
+            <p className="flex items-center gap-1 text-xs text-muted">
+              <MapPin size={11} /> {block.name} · {block.label} · PreServe shelf
+            </p>
+          </div>
+        </div>
         {o.status === 'ready' ? (
           <motion.div
             initial={{ scale: 0.96, opacity: 0 }}
@@ -80,10 +93,10 @@ export default function OrderDetail() {
             <p className="text-sm text-indigo-100">
               Expected on the shelf {eta > t ? `in ${relMin(eta - t)}` : 'any moment now'}
             </p>
-            {settings.delayMin > 0 && (
+            {ops.delayMin > 0 && (
               <p className="mt-3 flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-[13px]">
                 <AlarmClock size={15} className="shrink-0 text-turmeric" />
-                Kitchen is running {settings.delayMin} min behind. Your pickup moved from {fmtTime(o.slotStart)}.
+                Kitchen is running {ops.delayMin} min behind. Your pickup moved from {fmtTime(o.slotStart)}.
               </p>
             )}
           </div>
@@ -115,9 +128,9 @@ export default function OrderDetail() {
             <Receipt size={15} /> Items
           </h2>
           {o.lines.map((l) => (
-            <div key={l.itemId} className="flex justify-between py-1 text-sm">
-              <span>
-                {l.emoji} {l.qty}× {l.name}
+            <div key={l.itemId} className="flex items-center justify-between py-1 text-sm">
+              <span className="flex items-center gap-2">
+                <img src={dishPhoto(l.dishId)} alt="" className="size-7 rounded-lg object-cover" /> {l.qty}× {l.name}
               </span>
               <span>{inr(l.qty * l.price)}</span>
             </div>
